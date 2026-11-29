@@ -1,0 +1,106 @@
+[
+  {
+    "audio_filename": "Carolina_Chickadee_94_2026-09-22-birdnet-15-47-22_RTSP_S_1157658-a0ce943d97ed4300936be78146b872c5.mp3",
+    "audio_source": "source_1",
+    "common_name": "Carolina Chickadee",
+    "confidence": 0.9423876404762268,
+    "display_common_name": "Carolina Chickadee",
+    "extra": {
+      "ebird_code": "carchi",
+      "model": "birdnet",
+      "model_version": "2.4",
+      "source_label": "RTSP_S",
+      "weather": {
+        "cloud_cover": 100,
+        "code": 3,
+        "humidity": 72,
+        "is_day": 1,
+        "precip": 0,
+        "pressure": 1023.8,
+        "temp": 17.4,
+        "wind": 18.5
+      }
+    },
+    "id": 1157658,
+    "spectrogram_filename": "Carolina_Chickadee_94_2026-09-22-birdnet-15-47-22_RTSP_S_1157658-a0ce943d97ed4300936be78146b872c5.webp",
+    "timestamp": "2026-09-22T15:47:22"
+  },
+  {
+    "audio_filename": "Carolina_Chickadee_92_2026-09-03-birdnet-09-00-23_RTSP_S_1136601-fd0f2772f5045f57f186b0b06def73ab.mp3",
+    "audio_source": "source_1",
+    "common_name": "Carolina Chickadee",
+    "confidence": 0.9234005212783813,
+    "display_common_name": "Carolina Chickadee",
+    "extra": {
+      "ebird_code": "carchi",
+      "model": "birdnet",
+      "model_version": "2.4",
+      "source_label": "RTSP_S",
+      "weather": {
+        "cloud_cover": 100,
+        "code": 53,
+        "humidity": 87,
+        "is_day": 1,
+        "precip": 0.2,
+        "pressure": 1015.9,
+        "temp": 20.4,
+        "wind": 17.1
+      }
+    },
+    "id": 1136601,
+    "spectrogram_filename": "Carolina_Chickadee_92_2026-09-03-birdnet-09-00-23_RTSP_S_1136601-fd0f2772f5045f57f186b0b06def73ab.webp",
+    "timestamp": "2026-09-03T09:00:23"
+  },
+  {
+    "audio_filename": "Carolina_Chickadee_91_2026-10-10-birdnet-09-10-43_RTSP_S_1177664-869eeebc5e007c8328000db30f27fc2b.mp3",
+    "audio_source": "source_1",
+    "common_name": "Carolina Chickadee",
+    "confidence": 0.9120693206787109,
+    "display_common_name": "Carolina Chickadee",
+    "extra": {
+      "ebird_code": "carchi",
+      "model": "birdnet",
+      "model_version": "2.4",
+      "source_label": "RTSP_S",
+      "weather": {
+        "cloud_cover": 100,
+        "code": 3,
+        "humidity": 83,
+        "is_day": 1,
+        "precip": 0,
+        "pressure": 1029,
+        "temp": 8.2,
+        "wind": 3.3
+      }
+    },
+    "id": 1177664,
+    "spectrogram_filename": "Carolina_Chickadee_91_2026-10-10-birdnet-09-10-43_RTSP_S_1177664-869eeebc5e007c8328000db30f27fc2b.webp",
+    "timestamp": "2026-10-10T09:10:43"
+  },
+  {
+    "audio_filename": "Carolina_Chickadee_91_2026-08-17-birdnet-11-13-10_RTSP_S_1120013-28d41a84fbfe56218244e07c06a84f10.mp3",
+    "audio_source": "source_1",
+    "common_name": "Carolina Chickadee",
+    "confidence": 0.9074411988258362,
+    "display_common_name": "Carolina Chickadee",
+    "extra": {
+      "ebird_code": "carchi",
+      "model": "birdnet",
+      "model_version": "2.4",
+      "source_label": "RTSP_S",
+      "weather": {
+        "cloud_cover": 47,
+        "code": 1,
+        "humidity": 89,
+        "is_day": 1,
+        "precip": 0,
+        "pressure": 1011.1,
+        "temp": 23,
+        "wind": 9.2
+      }
+    },
+    "id": 1120013,
+    "spectrogram_filename": "Carolina_Chickadee_91_2026-08-17-birdnet-11-13-10_RTSP_S_1120013-28d41a84fbfe56218244e07c06a84f10.webp",
+    "timestamp": "2026-08-17T11:13:10"
+  }
+]

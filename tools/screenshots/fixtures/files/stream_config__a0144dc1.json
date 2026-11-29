@@ -1,0 +1,9 @@
+{
+  "streams": [
+    {
+      "label": "Bird Stream",
+      "source_id": "source_1",
+      "url": "stream/source_1.mp3"
+    }
+  ]
+}

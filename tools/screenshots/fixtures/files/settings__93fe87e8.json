@@ -1,0 +1,95 @@
+{
+  "access": {
+    "charts_public": true,
+    "live_feed_public": true,
+    "public_access": true,
+    "table_public": true
+  },
+  "audio": {
+    "next_source_id": 2,
+    "overlap": 0,
+    "recording_chunk_length": 3,
+    "recording_length": 9,
+    "sources": [
+      {
+        "enabled": true,
+        "id": "source_1",
+        "label": "Bird Stream",
+        "type": "rtsp",
+        "url": "rtsp://192.168.1.50:8554/birdcam"
+      }
+    ]
+  },
+  "birdweather": {
+    "id": null
+  },
+  "detection": {
+    "cutoff": 0.75,
+    "sensitivity": 0.7,
+    "species_filter_threshold": 0.15
+  },
+  "display": {
+    "bird_name_language": "en_uk",
+    "site_url": "",
+    "station_name": "",
+    "time_format": null,
+    "use_metric_units": true
+  },
+  "location": {
+    "configured": true,
+    "latitude": 39.94,
+    "longitude": -75.14,
+    "timezone": "America/New_York"
+  },
+  "model": {
+    "type": "birdnet_v3"
+  },
+  "notifications": {
+    "apprise_urls": [],
+    "audio_status": false,
+    "every_detection": true,
+    "first_of_day": false,
+    "new_species": false,
+    "rare_species": false,
+    "rare_threshold": 3,
+    "rare_window_days": 7,
+    "rate_limit_seconds": 300
+  },
+  "playback": {
+    "normalize": false
+  },
+  "schedule": {
+    "quiet_hours": {
+      "enabled": false,
+      "end": "06:00",
+      "start": "22:00"
+    }
+  },
+  "species_filter": {
+    "allowed_species": [],
+    "blocked_species": [
+      "Muscicapa adusta",
+      "Passer domesticus"
+    ],
+    "included_species": []
+  },
+  "spectrogram": {
+    "max_dbfs": 0,
+    "max_freq_khz": 12,
+    "min_dbfs": -100,
+    "min_freq_khz": 0
+  },
+  "storage": {
+    "auto_cleanup_enabled": true,
+    "check_interval_minutes": 30,
+    "keep_per_species": 60,
+    "keep_recent_per_species": 16,
+    "media_budget_gb": 0,
+    "retention_days": 0,
+    "target_percent": 65,
+    "trigger_percent": 70
+  },
+  "updates": {
+    "channel": "latest"
+  }
+}

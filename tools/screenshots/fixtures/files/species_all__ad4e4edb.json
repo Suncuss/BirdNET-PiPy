@@ -1,0 +1,524 @@
+[
+  {
+    "common_name": "American Crow",
+    "display_common_name": "American Crow",
+    "last_detected": "2026-11-28T16:21:34",
+    "scientific_name": "Corvus brachyrhynchos"
+  },
+  {
+    "common_name": "American Goldfinch",
+    "display_common_name": "American Goldfinch",
+    "last_detected": "2026-11-27T10:21:52",
+    "scientific_name": "Spinus tristis"
+  },
+  {
+    "common_name": "American Redstart",
+    "display_common_name": "American Redstart",
+    "last_detected": "2026-11-20T07:47:36",
+    "scientific_name": "Setophaga ruticilla"
+  },
+  {
+    "common_name": "American Robin",
+    "display_common_name": "American Robin",
+    "last_detected": "2026-11-28T15:56:14",
+    "scientific_name": "Turdus migratorius"
+  },
+  {
+    "common_name": "American Woodcock",
+    "display_common_name": "American Woodcock",
+    "last_detected": "2026-11-28T09:45:50",
+    "scientific_name": "Scolopax minor"
+  },
+  {
+    "common_name": "Barn Swallow",
+    "display_common_name": "Barn Swallow",
+    "last_detected": "2026-11-26T09:14:05",
+    "scientific_name": "Hirundo rustica"
+  },
+  {
+    "common_name": "Barred Owl",
+    "display_common_name": "Barred Owl",
+    "last_detected": "2026-08-10T20:18:40",
+    "scientific_name": "Strix varia"
+  },
+  {
+    "common_name": "Belted Kingfisher",
+    "display_common_name": "Belted Kingfisher",
+    "last_detected": "2026-07-31T08:42:58",
+    "scientific_name": "Megaceryle alcyon"
+  },
+  {
+    "common_name": "Black-and-white Warbler",
+    "display_common_name": "Black-and-white Warbler",
+    "last_detected": "2026-10-02T08:54:04",
+    "scientific_name": "Mniotilta varia"
+  },
+  {
+    "common_name": "Black-billed Cuckoo",
+    "display_common_name": "Black-billed Cuckoo",
+    "last_detected": "2026-08-05T01:43:17",
+    "scientific_name": "Coccyzus erythropthalmus"
+  },
+  {
+    "common_name": "Black-capped Chickadee",
+    "display_common_name": "Black-capped Chickadee",
+    "last_detected": "2026-11-28T15:26:19",
+    "scientific_name": "Poecile atricapillus"
+  },
+  {
+    "common_name": "Blue Jay",
+    "display_common_name": "Blue Jay",
+    "last_detected": "2026-11-28T14:49:15",
+    "scientific_name": "Cyanocitta cristata"
+  },
+  {
+    "common_name": "Blue-grey Gnatcatcher",
+    "display_common_name": "Blue-grey Gnatcatcher",
+    "last_detected": "2026-11-28T10:18:16",
+    "scientific_name": "Polioptila caerulea"
+  },
+  {
+    "common_name": "Blue-headed Vireo",
+    "display_common_name": "Blue-headed Vireo",
+    "last_detected": "2026-08-29T07:54:07",
+    "scientific_name": "Vireo solitarius"
+  },
+  {
+    "common_name": "Boat-tailed Grackle",
+    "display_common_name": "Boat-tailed Grackle",
+    "last_detected": "2026-10-08T08:39:39",
+    "scientific_name": "Quiscalus major"
+  },
+  {
+    "common_name": "Brown Thrasher",
+    "display_common_name": "Brown Thrasher",
+    "last_detected": "2026-11-26T15:21:02",
+    "scientific_name": "Toxostoma rufum"
+  },
+  {
+    "common_name": "Brown-headed Cowbird",
+    "display_common_name": "Brown-headed Cowbird",
+    "last_detected": "2026-11-28T08:31:35",
+    "scientific_name": "Molothrus ater"
+  },
+  {
+    "common_name": "Buff-breasted Mountain Tanager",
+    "display_common_name": "Buff-breasted Mountain Tanager",
+    "last_detected": "2026-03-07T15:47:58",
+    "scientific_name": "Dubusia taeniata"
+  },
+  {
+    "common_name": "Canada Goose",
+    "display_common_name": "Canada Goose",
+    "last_detected": "2026-11-10T15:26:11",
+    "scientific_name": "Branta canadensis"
+  },
+  {
+    "common_name": "Carolina Chickadee",
+    "display_common_name": "Carolina Chickadee",
+    "last_detected": "2026-11-27T08:00:27",
+    "scientific_name": "Poecile carolinensis"
+  },
+  {
+    "common_name": "Carolina Wren",
+    "display_common_name": "Carolina Wren",
+    "last_detected": "2026-11-28T06:45:37",
+    "scientific_name": "Thryothorus ludovicianus"
+  },
+  {
+    "common_name": "Clay-colored Sparrow",
+    "display_common_name": "Clay-coloured Sparrow",
+    "last_detected": "2026-04-29T16:32:25",
+    "scientific_name": "Spizella pallida"
+  },
+  {
+    "common_name": "Common Grackle",
+    "display_common_name": "Common Grackle",
+    "last_detected": "2026-11-28T15:56:20",
+    "scientific_name": "Quiscalus quiscula"
+  },
+  {
+    "common_name": "Common Nighthawk",
+    "display_common_name": "Common Nighthawk",
+    "last_detected": "2026-10-28T10:10:03",
+    "scientific_name": "Chordeiles minor"
+  },
+  {
+    "common_name": "Northern Raven",
+    "display_common_name": "Common Raven",
+    "last_detected": "2026-11-28T15:18:25",
+    "scientific_name": "Corvus corax"
+  },
+  {
+    "common_name": "Redpoll",
+    "display_common_name": "Common Redpoll",
+    "last_detected": "2026-11-27T15:47:27",
+    "scientific_name": "Acanthis flammea"
+  },
+  {
+    "common_name": "Common Reed Bunting",
+    "display_common_name": "Common Reed Bunting",
+    "last_detected": "2026-02-16T05:30:15",
+    "scientific_name": "Emberiza schoeniclus"
+  },
+  {
+    "common_name": "Common Starling",
+    "display_common_name": "Common Starling",
+    "last_detected": "2026-11-28T15:22:46",
+    "scientific_name": "Sturnus vulgaris"
+  },
+  {
+    "common_name": "Cooper's Hawk",
+    "display_common_name": "Cooper's Hawk",
+    "last_detected": "2026-11-23T09:12:12",
+    "scientific_name": "Astur cooperii"
+  },
+  {
+    "common_name": "Dark-eyed Junco",
+    "display_common_name": "Dark-eyed Junco",
+    "last_detected": "2026-11-28T15:19:07",
+    "scientific_name": "Junco hyemalis"
+  },
+  {
+    "common_name": "Dickcissel",
+    "display_common_name": "Dickcissel",
+    "last_detected": "2026-11-28T14:51:15",
+    "scientific_name": "Spiza americana"
+  },
+  {
+    "common_name": "Downy Woodpecker",
+    "display_common_name": "Downy Woodpecker",
+    "last_detected": "2026-11-28T07:25:15",
+    "scientific_name": "Dryobates pubescens"
+  },
+  {
+    "common_name": "Eared Dove",
+    "display_common_name": "Eared Dove",
+    "last_detected": "2026-02-13T18:03:54",
+    "scientific_name": "Zenaida auriculata"
+  },
+  {
+    "common_name": "Eastern Bluebird",
+    "display_common_name": "Eastern Bluebird",
+    "last_detected": "2026-10-24T08:58:40",
+    "scientific_name": "Sialia sialis"
+  },
+  {
+    "common_name": "Eastern Phoebe",
+    "display_common_name": "Eastern Phoebe",
+    "last_detected": "2026-11-27T09:34:51",
+    "scientific_name": "Sayornis phoebe"
+  },
+  {
+    "common_name": "Eastern Towhee",
+    "display_common_name": "Eastern Towhee",
+    "last_detected": "2026-11-22T15:59:09",
+    "scientific_name": "Pipilo erythrophthalmus"
+  },
+  {
+    "common_name": "Eurasian Three-toed Woodpecker",
+    "display_common_name": "Eurasian Three-toed Woodpecker",
+    "last_detected": "2026-03-01T16:31:32",
+    "scientific_name": "Picoides tridactylus"
+  },
+  {
+    "common_name": "Field Sparrow",
+    "display_common_name": "Field Sparrow",
+    "last_detected": "2026-11-22T15:58:57",
+    "scientific_name": "Spizella pusilla"
+  },
+  {
+    "common_name": "Red Fox Sparrow",
+    "display_common_name": "Fox Sparrow",
+    "last_detected": "2026-03-30T09:31:44",
+    "scientific_name": "Passerella iliaca"
+  },
+  {
+    "common_name": "Gambel's Quail",
+    "display_common_name": "Gambel's Quail",
+    "last_detected": "2026-03-07T05:39:11",
+    "scientific_name": "Callipepla gambelii"
+  },
+  {
+    "common_name": "Great Horned Owl",
+    "display_common_name": "Great Horned Owl",
+    "last_detected": "2026-07-07T17:06:13",
+    "scientific_name": "Bubo virginianus"
+  },
+  {
+    "common_name": "Green Heron",
+    "display_common_name": "Green Heron",
+    "last_detected": "2026-08-17T18:59:44",
+    "scientific_name": "Butorides virescens"
+  },
+  {
+    "common_name": "Green-backed Firecrown",
+    "display_common_name": "Green-backed Firecrown",
+    "last_detected": "2026-02-19T14:52:41",
+    "scientific_name": "Sephanoides sephaniodes"
+  },
+  {
+    "common_name": "Hermit Thrush",
+    "display_common_name": "Hermit Thrush",
+    "last_detected": "2026-11-20T06:22:39",
+    "scientific_name": "Catharus guttatus"
+  },
+  {
+    "common_name": "House Finch",
+    "display_common_name": "House Finch",
+    "last_detected": "2026-11-28T16:28:10",
+    "scientific_name": "Haemorhous mexicanus"
+  },
+  {
+    "common_name": "Northern House Wren",
+    "display_common_name": "House Wren",
+    "last_detected": "2026-11-28T10:14:04",
+    "scientific_name": "Troglodytes aedon"
+  },
+  {
+    "common_name": "Ladder-backed Woodpecker",
+    "display_common_name": "Ladder-backed Woodpecker",
+    "last_detected": "2026-03-06T06:52:59",
+    "scientific_name": "Dryobates scalaris"
+  },
+  {
+    "common_name": "Magnolia Warbler",
+    "display_common_name": "Magnolia Warbler",
+    "last_detected": "2026-11-20T12:49:04",
+    "scientific_name": "Setophaga magnolia"
+  },
+  {
+    "common_name": "Mountain Bluebird",
+    "display_common_name": "Mountain Bluebird",
+    "last_detected": "2026-03-02T06:29:46",
+    "scientific_name": "Sialia currucoides"
+  },
+  {
+    "common_name": "Mourning Dove",
+    "display_common_name": "Mourning Dove",
+    "last_detected": "2026-11-28T15:22:31",
+    "scientific_name": "Zenaida macroura"
+  },
+  {
+    "common_name": "Northern Bobwhite",
+    "display_common_name": "Northern Bobwhite",
+    "last_detected": "2026-07-03T14:19:00",
+    "scientific_name": "Colinus virginianus"
+  },
+  {
+    "common_name": "Northern Cardinal",
+    "display_common_name": "Northern Cardinal",
+    "last_detected": "2026-11-28T16:16:34",
+    "scientific_name": "Cardinalis cardinalis"
+  },
+  {
+    "common_name": "Northern Flicker",
+    "display_common_name": "Northern Flicker",
+    "last_detected": "2026-11-28T16:23:04",
+    "scientific_name": "Colaptes auratus"
+  },
+  {
+    "common_name": "Northern Mockingbird",
+    "display_common_name": "Northern Mockingbird",
+    "last_detected": "2026-11-27T09:35:57",
+    "scientific_name": "Mimus polyglottos"
+  },
+  {
+    "common_name": "Oak Titmouse",
+    "display_common_name": "Oak Titmouse",
+    "last_detected": "2026-03-05T06:32:56",
+    "scientific_name": "Baeolophus inornatus"
+  },
+  {
+    "common_name": "Olive-sided Flycatcher",
+    "display_common_name": "Olive-sided Flycatcher",
+    "last_detected": "2026-10-08T18:54:12",
+    "scientific_name": "Contopus cooperi"
+  },
+  {
+    "common_name": "Palm Warbler",
+    "display_common_name": "Palm Warbler",
+    "last_detected": "2026-11-01T07:48:25",
+    "scientific_name": "Setophaga palmarum"
+  },
+  {
+    "common_name": "Pectoral Sandpiper",
+    "display_common_name": "Pectoral Sandpiper",
+    "last_detected": "2026-05-13T19:01:00",
+    "scientific_name": "Calidris melanotos"
+  },
+  {
+    "common_name": "Pine Siskin",
+    "display_common_name": "Pine Siskin",
+    "last_detected": "2026-11-28T10:34:22",
+    "scientific_name": "Spinus pinus"
+  },
+  {
+    "common_name": "Prairie Warbler",
+    "display_common_name": "Prairie Warbler",
+    "last_detected": "2026-11-22T15:58:33",
+    "scientific_name": "Setophaga discolor"
+  },
+  {
+    "common_name": "Purple Finch",
+    "display_common_name": "Purple Finch",
+    "last_detected": "2026-11-15T09:44:22",
+    "scientific_name": "Haemorhous purpureus"
+  },
+  {
+    "common_name": "Purple Martin",
+    "display_common_name": "Purple Martin",
+    "last_detected": "2026-07-12T08:40:59",
+    "scientific_name": "Progne subis"
+  },
+  {
+    "common_name": "Pyrrhuloxia",
+    "display_common_name": "Pyrrhuloxia",
+    "last_detected": "2026-03-06T06:07:59",
+    "scientific_name": "Cardinalis sinuatus"
+  },
+  {
+    "common_name": "Red-bellied Woodpecker",
+    "display_common_name": "Red-bellied Woodpecker",
+    "last_detected": "2026-11-24T06:46:23",
+    "scientific_name": "Melanerpes carolinus"
+  },
+  {
+    "common_name": "Red-breasted Nuthatch",
+    "display_common_name": "Red-breasted Nuthatch",
+    "last_detected": "2026-11-28T09:32:14",
+    "scientific_name": "Sitta canadensis"
+  },
+  {
+    "common_name": "Red-eyed Vireo",
+    "display_common_name": "Red-eyed Vireo",
+    "last_detected": "2026-11-19T07:28:36",
+    "scientific_name": "Vireo olivaceus"
+  },
+  {
+    "common_name": "Red-winged Blackbird",
+    "display_common_name": "Red-winged Blackbird",
+    "last_detected": "2026-11-28T13:52:26",
+    "scientific_name": "Agelaius phoeniceus"
+  },
+  {
+    "common_name": "Ring-billed Gull",
+    "display_common_name": "Ring-billed Gull",
+    "last_detected": "2026-11-19T13:51:38",
+    "scientific_name": "Larus delawarensis"
+  },
+  {
+    "common_name": "Savannah Sparrow",
+    "display_common_name": "Savannah Sparrow",
+    "last_detected": "2026-10-23T10:02:27",
+    "scientific_name": "Passerculus sandwichensis"
+  },
+  {
+    "common_name": "Song Sparrow",
+    "display_common_name": "Song Sparrow",
+    "last_detected": "2026-11-28T13:51:14",
+    "scientific_name": "Melospiza melodia"
+  },
+  {
+    "common_name": "Swainson's Thrush",
+    "display_common_name": "Swainson's Thrush",
+    "last_detected": "2026-11-28T15:18:31",
+    "scientific_name": "Catharus ustulatus"
+  },
+  {
+    "common_name": "Tufted Titmouse",
+    "display_common_name": "Tufted Titmouse",
+    "last_detected": "2026-11-28T14:49:36",
+    "scientific_name": "Baeolophus bicolor"
+  },
+  {
+    "common_name": "Verdin",
+    "display_common_name": "Verdin",
+    "last_detected": "2026-02-21T14:36:58",
+    "scientific_name": "Auriparus flaviceps"
+  },
+  {
+    "common_name": "Virginia Rail",
+    "display_common_name": "Virginia Rail",
+    "last_detected": "2026-09-29T13:13:30",
+    "scientific_name": "Rallus limicola"
+  },
+  {
+    "common_name": "Warbling Vireo",
+    "display_common_name": "Warbling Vireo",
+    "last_detected": "2026-10-24T08:59:19",
+    "scientific_name": "Vireo gilvus"
+  },
+  {
+    "common_name": "Western Tanager",
+    "display_common_name": "Western Tanager",
+    "last_detected": "2026-11-24T07:57:47",
+    "scientific_name": "Piranga ludoviciana"
+  },
+  {
+    "common_name": "White-breasted Nuthatch",
+    "display_common_name": "White-breasted Nuthatch",
+    "last_detected": "2026-11-28T16:21:43",
+    "scientific_name": "Sitta carolinensis"
+  },
+  {
+    "common_name": "White-crowned Sparrow",
+    "display_common_name": "White-crowned Sparrow",
+    "last_detected": "2026-10-12T10:39:22",
+    "scientific_name": "Zonotrichia leucophrys"
+  },
+  {
+    "common_name": "White-throated Sparrow",
+    "display_common_name": "White-throated Sparrow",
+    "last_detected": "2026-09-12T07:02:31",
+    "scientific_name": "Zonotrichia albicollis"
+  },
+  {
+    "common_name": "Wild Turkey",
+    "display_common_name": "Wild Turkey",
+    "last_detected": "2026-02-03T07:42:56",
+    "scientific_name": "Meleagris gallopavo"
+  },
+  {
+    "common_name": "Willow Flycatcher",
+    "display_common_name": "Willow Flycatcher",
+    "last_detected": "2026-10-12T15:52:54",
+    "scientific_name": "Empidonax traillii"
+  },
+  {
+    "common_name": "Wilson's Snipe",
+    "display_common_name": "Wilson's Snipe",
+    "last_detected": "2026-11-01T14:33:44",
+    "scientific_name": "Gallinago delicata"
+  },
+  {
+    "common_name": "Yellow-breasted Chat",
+    "display_common_name": "Yellow-breasted Chat",
+    "last_detected": "2026-10-03T16:25:49",
+    "scientific_name": "Icteria virens"
+  },
+  {
+    "common_name": "Yellow-eyed Junco",
+    "display_common_name": "Yellow-eyed Junco",
+    "last_detected": "2026-03-06T18:45:44",
+    "scientific_name": "Junco phaeonotus"
+  },
+  {
+    "common_name": "Yellow-headed Blackbird",
+    "display_common_name": "Yellow-headed Blackbird",
+    "last_detected": "2026-04-29T09:46:15",
+    "scientific_name": "Xanthocephalus xanthocephalus"
+  },
+  {
+    "common_name": "Myrtle Warbler",
+    "display_common_name": "Yellow-rumped Warbler",
+    "last_detected": "2026-11-28T15:56:14",
+    "scientific_name": "Setophaga coronata"
+  },
+  {
+    "common_name": "Yellow-throated Vireo",
+    "display_common_name": "Yellow-throated Vireo",
+    "last_detected": "2026-10-30T08:59:05",
+    "scientific_name": "Vireo flavifrons"
+  }
+]

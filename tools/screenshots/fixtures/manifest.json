@@ -1,0 +1,291 @@
+{
+  "site": "https://birdnet-pipy.suncuss.me",
+  "recordedAt": "2026-11-29T02:06:13.222Z",
+  "entries": {
+    "https://birdnet-pipy.suncuss.me/api/auth/status": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "auth_status__8fb004ef.json"
+    },
+    "https://birdnet-pipy.suncuss.me/api/recorder/status": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "recorder_status__b2d6a6e2.json"
+    },
+    "https://birdnet-pipy.suncuss.me/api/settings": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "settings__93fe87e8.json"
+    },
+    "https://birdnet-pipy.suncuss.me/api/dashboard": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "dashboard__c0ac0326.json"
+    },
+    "https://birdnet-pipy.suncuss.me/api/wikimedia_image?species=American+Robin": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "wikimedia_image__61470952.json"
+    },
+    "https://upload.wikimedia.org/wikipedia/commons/9/97/American_robin_%2871307%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original": {
+      "status": 200,
+      "contentType": "image/jpeg",
+      "file": "upload.wikimedia.org_wikipedia_commons_9_97_American_robin__71307___bb498f73.jpg"
+    },
+    "https://birdnet-pipy.suncuss.me/api/system/update-check": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "system_update-check__e187571e.json"
+    },
+    "https://birdnet-pipy.suncuss.me/api/sightings/unique?date=2026-11-28": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "sightings_unique__a2920618.json"
+    },
+    "https://birdnet-pipy.suncuss.me/api/wikimedia_image?species=Red-bellied+Woodpecker&for_display_only=1": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "wikimedia_image__38e4192a.json"
+    },
+    "https://birdnet-pipy.suncuss.me/api/wikimedia_image?species=Downy+Woodpecker&for_display_only=1": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "wikimedia_image__9d9153d5.json"
+    },
+    "https://birdnet-pipy.suncuss.me/api/wikimedia_image?species=Northern+Cardinal&for_display_only=1": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "wikimedia_image__78d34afc.json"
+    },
+    "https://birdnet-pipy.suncuss.me/api/wikimedia_image?species=Willow+Flycatcher&for_display_only=1": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "wikimedia_image__d0693508.json"
+    },
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/43/Downy_woodpecker_in_PP_%2890879%29.jpg/500px-Downy_woodpecker_in_PP_%2890879%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail": {
+      "status": 200,
+      "contentType": "image/jpeg",
+      "file": "thumb.wikimedia.org_wikipedia_commons_thumb_4_43_Downy_woodpecker_in_PP__90879_.jpg_500px-Downy_wood__ea8b5827.jpg"
+    },
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1d/Red-bellied_Woodpecker_on_tree.JPG/500px-Red-bellied_Woodpecker_on_tree.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail": {
+      "status": 200,
+      "contentType": "image/jpeg",
+      "file": "thumb.wikimedia.org_wikipedia_commons_thumb_1_1d_Red-bellied_Woodpecker_on_tree.JPG_500px-Red-bellie__7497d001.jpg"
+    },
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5c/Male_northern_cardinal_in_Central_Park_%2852612%29.jpg/500px-Male_northern_cardinal_in_Central_Park_%2852612%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail": {
+      "status": 200,
+      "contentType": "image/jpeg",
+      "file": "thumb.wikimedia.org_wikipedia_commons_thumb_5_5c_Male_northern_cardinal_in_Central_Park__52612____146900d3.jpg"
+    },
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/77/20240525_willow_flycatcher_major_donnelly_park_PD206375.jpg/500px-20240525_willow_flycatcher_major_donnelly_park_PD206375.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail": {
+      "status": 200,
+      "contentType": "image/jpeg",
+      "file": "thumb.wikimedia.org_wikipedia_commons_thumb_7_77_20240525_willow_flycatcher_major_donnelly_park_PD20__7ddeda1b.jpg"
+    },
+    "https://birdnet-pipy.suncuss.me/api/wikimedia_image?species=American+Goldfinch&for_display_only=1": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "wikimedia_image__9ca56a77.json"
+    },
+    "https://birdnet-pipy.suncuss.me/api/wikimedia_image?species=Blue+Jay&for_display_only=1": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "wikimedia_image__e76aaa7d.json"
+    },
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f4/Blue_jay_in_PP_%2830960%29.jpg/500px-Blue_jay_in_PP_%2830960%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail": {
+      "status": 200,
+      "contentType": "image/jpeg",
+      "file": "thumb.wikimedia.org_wikipedia_commons_thumb_f_f4_Blue_jay_in_PP__30960_.jpg_500px-Blue_jay_in_PP__30__19e22fe9.jpg"
+    },
+    "https://birdnet-pipy.suncuss.me/api/wikimedia_image?species=Tufted+Titmouse&for_display_only=1": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "wikimedia_image__0219784b.json"
+    },
+    "https://birdnet-pipy.suncuss.me/api/wikimedia_image?species=Red-winged+Blackbird&for_display_only=1": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "wikimedia_image__698ecf8b.json"
+    },
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/Tufted_titmouse_in_Prospect_Park_%2853493%29.jpg/500px-Tufted_titmouse_in_Prospect_Park_%2853493%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail": {
+      "status": 200,
+      "contentType": "image/jpeg",
+      "file": "thumb.wikimedia.org_wikipedia_commons_thumb_e_e5_Tufted_titmouse_in_Prospect_Park__53493_.jpg_500px-__5b697f1f.jpg"
+    },
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d5/Agelaius_phoeniceus_PP.jpg/500px-Agelaius_phoeniceus_PP.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail": {
+      "status": 200,
+      "contentType": "image/jpeg",
+      "file": "thumb.wikimedia.org_wikipedia_commons_thumb_d_d5_Agelaius_phoeniceus_PP.jpg_500px-Agelaius_phoeniceu__a7b545dc.jpg"
+    },
+    "https://birdnet-pipy.suncuss.me/api/wikimedia_image?species=White-breasted+Nuthatch&for_display_only=1": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "wikimedia_image__281400cc.json"
+    },
+    "https://birdnet-pipy.suncuss.me/api/wikimedia_image?species=Northern+Raven&for_display_only=1": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "wikimedia_image__b5c56558.json"
+    },
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/09/Sitta-carolinensis-001.jpg/500px-Sitta-carolinensis-001.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail": {
+      "status": 200,
+      "contentType": "image/jpeg",
+      "file": "thumb.wikimedia.org_wikipedia_commons_thumb_0_09_Sitta-carolinensis-001.jpg_500px-Sitta-carolinensis__f6a96938.jpg"
+    },
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/91/Corvus_corax_clarionensis%2C_Point_Reyes_National_Seashore.jpg/500px-Corvus_corax_clarionensis%2C_Point_Reyes_National_Seashore.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail": {
+      "status": 200,
+      "contentType": "image/jpeg",
+      "file": "thumb.wikimedia.org_wikipedia_commons_thumb_9_91_Corvus_corax_clarionensis__Point_Reyes_National_Sea__6850f00d.jpg"
+    },
+    "https://birdnet-pipy.suncuss.me/api/wikimedia_image?species=Myrtle+Warbler&for_display_only=1": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "wikimedia_image__0ec89dfd.json"
+    },
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/61/Setophaga_coronata_MP.jpg/500px-Setophaga_coronata_MP.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail": {
+      "status": 200,
+      "contentType": "image/jpeg",
+      "file": "thumb.wikimedia.org_wikipedia_commons_thumb_6_61_Setophaga_coronata_MP.jpg_500px-Setophaga_coronata___28bde5e7.jpg"
+    },
+    "https://birdnet-pipy.suncuss.me/api/wikimedia_image?species=Common+Starling&for_display_only=1": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "wikimedia_image__50e52184.json"
+    },
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9e/Sturnus_vulgaris_-California-8.jpg/500px-Sturnus_vulgaris_-California-8.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail": {
+      "status": 200,
+      "contentType": "image/jpeg",
+      "file": "thumb.wikimedia.org_wikipedia_commons_thumb_9_9e_Sturnus_vulgaris_-California-8.jpg_500px-Sturnus_vu__2193b064.jpg"
+    },
+    "https://upload.wikimedia.org/wikipedia/commons/6/62/20231011_american_goldfinch_south_meadows_PND06713-topaz-enhance-3600w.jpg": {
+      "status": 200,
+      "contentType": "image/jpeg",
+      "file": "upload.wikimedia.org_wikipedia_commons_6_62_20231011_american_goldfinch_south_meadows_PND06713-topaz-__5dedf344.jpg"
+    },
+    "https://birdnet-pipy.suncuss.me/api/bird/Carolina%20Chickadee": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "bird_Carolina_Chickadee__62720e08.json"
+    },
+    "https://birdnet-pipy.suncuss.me/api/bird/Carolina%20Chickadee/detection_distribution?view=month&date=2026-11-28": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "bird_Carolina_Chickadee_detection_distribution__a171b006.json"
+    },
+    "https://birdnet-pipy.suncuss.me/api/bird/Carolina%20Chickadee/recordings?sort=recent&limit=16": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "bird_Carolina_Chickadee_recordings__1f1e0930.json"
+    },
+    "https://birdnet-pipy.suncuss.me/api/wikimedia_image?species=Carolina+Chickadee": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "wikimedia_image__8986882a.json"
+    },
+    "https://birdnet-pipy.suncuss.me/api/spectrogram/Carolina_Chickadee_94_2026-09-22-birdnet-15-47-22_RTSP_S_1157658-a0ce943d97ed4300936be78146b872c5.webp": {
+      "status": 200,
+      "contentType": "application/octet-stream",
+      "file": "spectrogram_Carolina_Chickadee_94_2026-09-22-birdnet-15-47-22_RTSP_S_1157658-a0c__4477c95e.bin"
+    },
+    "https://birdnet-pipy.suncuss.me/api/spectrogram/Carolina_Chickadee_92_2026-09-03-birdnet-09-00-23_RTSP_S_1136601-fd0f2772f5045f57f186b0b06def73ab.webp": {
+      "status": 200,
+      "contentType": "application/octet-stream",
+      "file": "spectrogram_Carolina_Chickadee_92_2026-09-03-birdnet-09-00-23_RTSP_S_1136601-fd0__4bbbea3a.bin"
+    },
+    "https://birdnet-pipy.suncuss.me/api/spectrogram/Carolina_Chickadee_91_2026-08-17-birdnet-11-13-10_RTSP_S_1120013-28d41a84fbfe56218244e07c06a84f10.webp": {
+      "status": 200,
+      "contentType": "application/octet-stream",
+      "file": "spectrogram_Carolina_Chickadee_91_2026-08-17-birdnet-11-13-10_RTSP_S_1120013-28d__defee4a7.bin"
+    },
+    "https://birdnet-pipy.suncuss.me/api/spectrogram/Carolina_Chickadee_91_2026-10-10-birdnet-09-10-43_RTSP_S_1177664-869eeebc5e007c8328000db30f27fc2b.webp": {
+      "status": 200,
+      "contentType": "application/octet-stream",
+      "file": "spectrogram_Carolina_Chickadee_91_2026-10-10-birdnet-09-10-43_RTSP_S_1177664-869__aea7229e.bin"
+    },
+    "https://upload.wikimedia.org/wikipedia/commons/5/5d/Carolina_chickadee_%28Poecile_carolinensis%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original": {
+      "status": 200,
+      "contentType": "image/jpeg",
+      "file": "91c815ad_upload.wikimedia.org_wikipedia_commons_5_5d_Carolina_chickadee__Poecile_carolinensis___91c815ad.jpg"
+    },
+    "https://birdnet-pipy.suncuss.me/api/bird/Carolina%20Chickadee/detection_distribution?view=6month&date=2026-07-01": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "bird_Carolina_Chickadee_detection_distribution__99b4bde5.json"
+    },
+    "https://birdnet-pipy.suncuss.me/api/stream/config": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "stream_config__a0144dc1.json"
+    },
+    "https://birdnet-pipy.suncuss.me/api/activity/hourly?date=2026-11-28": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "activity_hourly__2752adc6.json"
+    },
+    "https://birdnet-pipy.suncuss.me/api/activity/overview?date=2026-11-28&order=most": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "activity_overview__c5202b76.json"
+    },
+    "https://birdnet-pipy.suncuss.me/api/species/all": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "species_all__ad4e4edb.json"
+    },
+    "https://birdnet-pipy.suncuss.me/api/detections/trends?start_date=2026-10-30&end_date=2026-11-28": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "detections_trends__421a87dc.json"
+    },
+    "https://birdnet-pipy.suncuss.me/api/detections?page=1&per_page=25&sort=confidence&order=desc&start_date=2026-11-28&end_date=2026-11-28&hour=10": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "detections__04dc29fa.json"
+    },
+    "https://birdnet-pipy.suncuss.me/api/system/version": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "system_version__ae8ff6f7.json"
+    },
+    "https://birdnet-pipy.suncuss.me/api/system/storage": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "system_storage__391df942.json"
+    },
+    "https://birdnet-pipy.suncuss.me/api/species/available": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "species_available__df147ad6.json"
+    },
+    "https://birdnet-pipy.suncuss.me/api/audio/Carolina_Chickadee_94_2026-09-22-birdnet-15-47-22_RTSP_S_1157658-a0ce943d97ed4300936be78146b872c5.mp3": {
+      "status": 200,
+      "contentType": "audio/mpeg",
+      "file": "audio_Carolina_Chickadee_94_2026-09-22-birdnet-15-47-22_RTSP_S_1157658-a0ce943d9__f9cd5370.mp3"
+    },
+    "https://birdnet-pipy.suncuss.me/api/audio/Carolina_Chickadee_92_2026-09-03-birdnet-09-00-23_RTSP_S_1136601-fd0f2772f5045f57f186b0b06def73ab.mp3": {
+      "status": 200,
+      "contentType": "audio/mpeg",
+      "file": "audio_Carolina_Chickadee_92_2026-09-03-birdnet-09-00-23_RTSP_S_1136601-fd0f2772f__d717f328.mp3"
+    },
+    "https://birdnet-pipy.suncuss.me/api/audio/Carolina_Chickadee_91_2026-10-10-birdnet-09-10-43_RTSP_S_1177664-869eeebc5e007c8328000db30f27fc2b.mp3": {
+      "status": 200,
+      "contentType": "audio/mpeg",
+      "file": "audio_Carolina_Chickadee_91_2026-10-10-birdnet-09-10-43_RTSP_S_1177664-869eeebc5__52a41754.mp3"
+    },
+    "https://birdnet-pipy.suncuss.me/api/audio/Carolina_Chickadee_91_2026-08-17-birdnet-11-13-10_RTSP_S_1120013-28d41a84fbfe56218244e07c06a84f10.mp3": {
+      "status": 200,
+      "contentType": "audio/mpeg",
+      "file": "audio_Carolina_Chickadee_91_2026-08-17-birdnet-11-13-10_RTSP_S_1120013-28d41a84f__3a5352f1.mp3"
+    },
+    "https://birdnet-pipy.suncuss.me/api/bird/American%20Robin/recording/975602": {
+      "status": 200,
+      "contentType": "application/json",
+      "file": "bird_American_Robin_recording_975602.json"
+    },
+    "https://birdnet-pipy.suncuss.me/api/audio/American_Robin_84_2026-11-28-birdnet-15-56-14_Bird_Stream_975602-9b81e71715fe66b49d80339cae5ebf74.mp3": {
+      "status": 200,
+      "contentType": "audio/mpeg",
+      "file": "audio_detail_975602.mp3"
+    }
+  }
+}

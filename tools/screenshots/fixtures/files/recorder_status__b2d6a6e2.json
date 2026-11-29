@@ -1,0 +1,23 @@
+{
+  "model_type": "birdnet_v3",
+  "pause": null,
+  "source_settings_revisions": {
+    "source_1": "abf5ea896ef3b66840251d7f6fba346201710989f426462ed102453199dfac34"
+  },
+  "sources": {
+    "source_1": {
+      "application_state": "active",
+      "config_revision": "7a3f63850a7b1f29fa238127c82b47854e8e90c2f9e0296b6cc15017f1d42233",
+      "consecutive_failures": 0,
+      "is_healthy": true,
+      "label": "Bird Stream",
+      "last_error_message": "Capture ended (rtsp://192.168.1.50:8554/birdcam): [tcp] Connection to tcp://192.168.1.50:8554/birdcam failed: Connection timed out\n[in] Error opening input: Connection timed out",
+      "last_error_time": 1795512516.2853627,
+      "last_success_time": 1795917965.8007321,
+      "state": "running",
+      "type": "rtsp"
+    }
+  },
+  "state": "running",
+  "updated_at": 1795917972.3257642
+}

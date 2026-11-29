@@ -1,0 +1,13 @@
+{
+  "name": "birdnet-pipy-screenshots",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "record": "node record.mjs",
+    "shoot": "node shoot.mjs",
+    "setup": "npx playwright install chromium"
+  },
+  "dependencies": {
+    "playwright": "1.49.1"
+  }
+}

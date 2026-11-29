@@ -1,0 +1,39 @@
+{
+  "audio_filename": "American_Robin_84_2026-11-28-birdnet-15-56-14_Bird_Stream_975602-9b81e71715fe66b49d80339cae5ebf74.mp3",
+  "audio_source": "source_1",
+  "common_name": "American Robin",
+  "confidence": 0.8407605290412903,
+  "cutoff": 0.75,
+  "display_common_name": "American Robin",
+  "extra": {
+    "ebird_code": "amerob",
+    "model": "birdnet",
+    "model_version": "3.1",
+    "source_label": "Bird_Stream",
+    "weather": {
+      "cloud_cover": 0,
+      "code": 0,
+      "humidity": 65,
+      "is_day": 1,
+      "precip": 0,
+      "pressure": 1005.8,
+      "temp": 10.7,
+      "wind": 12.5
+    }
+  },
+  "group_detections": [
+    {
+      "confidence": 0.8407605290412903,
+      "timestamp": "2026-11-28T16:30:10"
+    }
+  ],
+  "group_timestamp": "2026-11-28T16:30:04",
+  "has_media": true,
+  "id": 975602,
+  "overlap": 0,
+  "scientific_name": "Turdus migratorius",
+  "sensitivity": 0.7,
+  "spectrogram_filename": "American_Robin_84_2026-11-28-birdnet-15-56-14_Bird_Stream_975602-9b81e71715fe66b49d80339cae5ebf74.webp",
+  "timestamp": "2026-11-28T16:30:10",
+  "week": 47
+}

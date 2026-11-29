@@ -1,0 +1,50 @@
+[
+  {
+    "common_name": "Myrtle Warbler",
+    "scientific_name": "Setophaga coronata",
+    "confidence": 0.8011407852172852,
+    "timestamp": "2026-11-28T15:56:14"
+  },
+  {
+    "common_name": "Common Grackle",
+    "scientific_name": "Quiscalus quiscula",
+    "confidence": 0.8491755127906799,
+    "timestamp": "2026-11-28T15:56:20"
+  },
+  {
+    "common_name": "Northern Cardinal",
+    "scientific_name": "Cardinalis cardinalis",
+    "confidence": 0.8012107610702515,
+    "timestamp": "2026-11-28T16:16:34"
+  },
+  {
+    "common_name": "American Crow",
+    "scientific_name": "Corvus brachyrhynchos",
+    "confidence": 0.8149474859237671,
+    "timestamp": "2026-11-28T16:21:34"
+  },
+  {
+    "common_name": "White-breasted Nuthatch",
+    "scientific_name": "Sitta carolinensis",
+    "confidence": 0.9570786356925964,
+    "timestamp": "2026-11-28T16:21:43"
+  },
+  {
+    "common_name": "Northern Flicker",
+    "scientific_name": "Colaptes auratus",
+    "confidence": 0.8900097608566284,
+    "timestamp": "2026-11-28T16:23:04"
+  },
+  {
+    "common_name": "House Finch",
+    "scientific_name": "Haemorhous mexicanus",
+    "confidence": 0.9407961368560791,
+    "timestamp": "2026-11-28T16:28:10"
+  },
+  {
+    "common_name": "American Robin",
+    "scientific_name": "Turdus migratorius",
+    "confidence": 0.8407605290412903,
+    "timestamp": "2026-11-28T16:30:10"
+  }
+]

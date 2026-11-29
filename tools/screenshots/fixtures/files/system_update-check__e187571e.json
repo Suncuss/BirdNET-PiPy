@@ -1,0 +1,12 @@
+{
+  "channel": "latest",
+  "commits_behind": 0,
+  "current_branch": "staging",
+  "current_commit": "764ef97",
+  "fresh_sync": false,
+  "preview_commits": [],
+  "remote_commit": "764ef97",
+  "target_branch": "staging",
+  "update_available": false,
+  "update_note": null
+}
