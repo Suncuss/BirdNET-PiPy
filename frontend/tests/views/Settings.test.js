@@ -833,6 +833,72 @@ describe('Settings', () => {
     })
   })
 
+  describe('Settings search', () => {
+    let wrapper
+
+    const mountAttached = async () => {
+      wrapper = mount(Settings, { attachTo: document.body, global: { stubs: { 'font-awesome-icon': true } } })
+      await flushPromises()
+      return wrapper
+    }
+
+    it('shows a search button beside Save that opens a focused field', async () => {
+      await mountAttached()
+      expect(wrapper.find('[data-testid="settings-search"]').exists()).toBe(false)
+
+      await wrapper.get('[data-testid="settings-search-open"]').trigger('click')
+      await flushPromises()
+
+      const input = wrapper.get('[data-testid="settings-search"]')
+      expect(document.activeElement).toBe(input.element)
+      expect(wrapper.find('[data-testid="settings-search-open"]').exists()).toBe(false)
+      // The heading stays for screen readers while the field takes its place.
+      expect(wrapper.get('h1').classes()).toContain('sr-only')
+    })
+
+    it('opens on "/" but not while typing in another field', async () => {
+      await mountAttached()
+      const lat = wrapper.get('#latitude').element
+      lat.focus()
+      lat.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true }))
+      await flushPromises()
+      expect(wrapper.find('[data-testid="settings-search"]').exists()).toBe(false)
+
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true }))
+      await flushPromises()
+      expect(document.activeElement).toBe(wrapper.get('[data-testid="settings-search"]').element)
+    })
+
+    it('folds back to the title when the empty field loses focus', async () => {
+      await mountAttached()
+      await wrapper.get('[data-testid="settings-search-open"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="settings-search"]').trigger('blur')
+      await flushPromises()
+      expect(wrapper.find('[data-testid="settings-search"]').exists()).toBe(false)
+      expect(wrapper.get('h1').classes()).not.toContain('sr-only')
+    })
+
+    it('jumps into a collapsed section and opens it', async () => {
+      const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+      await mountAttached()
+      expect(wrapper.get('#birdweatherId').isVisible()).toBe(false)
+
+      await wrapper.get('[data-testid="settings-search-open"]').trigger('click')
+      await flushPromises()
+      const input = wrapper.get('[data-testid="settings-search"]')
+      await input.setValue('birdweather')
+      await input.trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+
+      expect(wrapper.get('#birdweatherId').isVisible()).toBe(true)
+      expect(scroll).toHaveBeenCalled()
+      // The jump clears the query, so the field folds back to the title.
+      expect(wrapper.find('[data-testid="settings-search"]').exists()).toBe(false)
+      scroll.mockRestore()
+    })
+  })
+
   describe('Site URL Setting', () => {
     it('renders the site URL input in Personalization', async () => {
       const wrapper = mountSettings()

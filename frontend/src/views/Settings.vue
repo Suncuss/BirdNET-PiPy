@@ -1,20 +1,33 @@
 <template>
   <div class="settings p-4 max-w-4xl mx-auto">
-    <div class="flex justify-between items-center mb-4">
-      <div class="flex items-baseline gap-3 min-w-0">
-        <h1 class="text-xl font-semibold text-gray-800 shrink-0">
-          Settings
-        </h1>
-        <span
-          v-if="saveStatus"
-          :class="saveStatus.type === 'success' ? 'text-green-600' : 'text-red-600'"
-          class="text-sm truncate"
-        >
-          {{ saveStatus.message }}
-        </span>
-      </div>
+    <!-- Title, search and Save share one row. The search button opens the
+         field in place of the title (the heading stays for screen readers). -->
+    <div class="relative flex items-center gap-2 mb-5">
+      <h1
+        :class="searchOpen ? 'sr-only' : 'mr-auto shrink-0 text-xl font-semibold text-gray-800'"
+      >
+        Settings
+      </h1>
+      <SettingsSearchBar
+        v-if="searchOpen"
+        class="flex-1 min-w-0 mr-1"
+        @select="onSearchSelect"
+        @dismiss="searchOpen = false"
+      />
+      <button
+        v-else-if="loaded"
+        type="button"
+        class="shrink-0 h-9 w-9 flex items-center justify-center rounded-lg bg-white border border-gray-200 shadow-sm text-gray-500 hover:text-gray-800 hover:bg-gray-50 transition-colors"
+        aria-label="Search settings"
+        title="Search settings (/)"
+        data-testid="settings-search-open"
+        @click="searchOpen = true"
+      >
+        <SearchIcon class="w-5 h-5" />
+      </button>
       <AppButton
-        class="shrink-0 ml-4"
+        class="shrink-0"
+        size="row"
         :loading="loading"
         loading-text="Saving..."
         :disabled="!loaded || restartInProgress || quietHoursSaving || sourceSaving"
@@ -26,6 +39,14 @@
           class="ml-1.5 w-2 h-2 bg-orange-500 rounded-full inline-block"
         />
       </AppButton>
+      <!-- Under the button so the row never reflows when it appears -->
+      <span
+        v-if="saveStatus"
+        :class="saveStatus.type === 'success' ? 'text-green-600' : 'text-red-600'"
+        class="absolute right-0 top-full mt-0.5 max-w-full text-xs truncate"
+      >
+        {{ saveStatus.message }}
+      </span>
     </div>
 
     <div
@@ -147,7 +168,10 @@
       :disabled="loading || serviceRestart.isRestarting.value || systemUpdate.isRestarting.value"
     >
       <!-- Location & Audio -->
-      <div class="bg-white rounded-lg shadow-sm border border-gray-100 p-5">
+      <div
+        data-setting-section="station"
+        class="bg-white rounded-lg shadow-sm border border-gray-100 p-5"
+      >
         <div class="flex items-start justify-between gap-3 mb-3">
           <h2 class="shrink-0 text-base font-medium text-gray-800">
             Location & Audio
@@ -181,7 +205,10 @@
             </template>
           </div>
         </div>
-        <div class="flex gap-3">
+        <div
+          data-setting="location"
+          class="flex gap-3"
+        >
           <div class="flex-1">
             <label
               for="latitude"
@@ -226,80 +253,82 @@
         <hr class="my-3 border-gray-100">
 
         <!-- Audio sources -->
-        <label class="block text-sm text-gray-600 mb-1">Sources<span
-          v-if="hasInactiveSource"
-          class="text-xs text-gray-400 font-normal"
-        > — highlighted sources are enabled</span></label>
-        <div class="flex flex-wrap gap-2">
-          <!-- Source pills (click to edit) -->
-          <button
-            v-for="source in (settings.audio.sources || [])"
-            :key="source.id"
-            type="button"
-            class="group inline-flex items-center rounded-full border cursor-pointer transition-all duration-200"
-            :class="[isSourceEnabled(source)
-                       ? 'border-blue-300 bg-blue-50 hover:bg-blue-100 shadow-sm'
-                       : 'border-gray-200 bg-gray-50 hover:bg-gray-100 opacity-50',
-                     { 'source-changing': isSourceChanging(source.id) }]"
-            :data-source-id="source.id"
-            :aria-label="`${source.label || source.id}, ${isSourceEnabled(source) ? 'enabled' : 'disabled'}${isSourceChanging(source.id) ? ', updating' : ''}. Click to edit.`"
-            title="Click to edit"
-            @click="openEditSource(source.id)"
-          >
-            <span
-              class="px-3.5 py-1.5 text-sm font-medium truncate max-w-48 md:group-hover:pr-1 transition-[padding] duration-200"
-              :class="isSourceEnabled(source) ? 'text-gray-800' : 'text-gray-600'"
-              :title="source.type === 'rtsp' ? source.url : 'Local Microphone'"
-            >{{ source.label || (source.type === 'rtsp' ? 'RTSP Stream' : 'Local Mic') }}</span>
-            <!-- Edit icon: hover-reveal on desktop, always visible on mobile -->
-            <span
-              class="text-gray-400 group-hover:text-blue-600 flex-shrink-0 overflow-hidden transition-all duration-200 ease-in-out p-1 pr-2.5 md:max-w-0 md:p-0 md:pr-0 md:group-hover:max-w-8 md:group-hover:p-1 md:group-hover:pr-2.5"
+        <div data-setting="sources">
+          <label class="block text-sm text-gray-600 mb-1">Sources<span
+            v-if="hasInactiveSource"
+            class="text-xs text-gray-400 font-normal"
+          > — highlighted sources are enabled</span></label>
+          <div class="flex flex-wrap gap-2">
+            <!-- Source pills (click to edit) -->
+            <button
+              v-for="source in (settings.audio.sources || [])"
+              :key="source.id"
+              type="button"
+              class="group inline-flex items-center rounded-full border cursor-pointer transition-all duration-200"
+              :class="[isSourceEnabled(source)
+                         ? 'border-blue-300 bg-blue-50 hover:bg-blue-100 shadow-sm'
+                         : 'border-gray-200 bg-gray-50 hover:bg-gray-100 opacity-50',
+                       { 'source-changing': isSourceChanging(source.id) }]"
+              :data-source-id="source.id"
+              :aria-label="`${source.label || source.id}, ${isSourceEnabled(source) ? 'enabled' : 'disabled'}${isSourceChanging(source.id) ? ', updating' : ''}. Click to edit.`"
+              title="Click to edit"
+              @click="openEditSource(source.id)"
+            >
+              <span
+                class="px-3.5 py-1.5 text-sm font-medium truncate max-w-48 md:group-hover:pr-1 transition-[padding] duration-200"
+                :class="isSourceEnabled(source) ? 'text-gray-800' : 'text-gray-600'"
+                :title="source.type === 'rtsp' ? source.url : 'Local Microphone'"
+              >{{ source.label || (source.type === 'rtsp' ? 'RTSP Stream' : 'Local Mic') }}</span>
+              <!-- Edit icon: hover-reveal on desktop, always visible on mobile -->
+              <span
+                class="text-gray-400 group-hover:text-blue-600 flex-shrink-0 overflow-hidden transition-all duration-200 ease-in-out p-1 pr-2.5 md:max-w-0 md:p-0 md:pr-0 md:group-hover:max-w-8 md:group-hover:p-1 md:group-hover:pr-2.5"
+              >
+                <svg
+                  class="w-3.5 h-3.5"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L6.832 19.82a4.5 4.5 0 01-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 011.13-1.897L16.863 4.487z"
+                  />
+                </svg>
+              </span>
+            </button>
+
+            <!-- Add source pill -->
+            <button
+              type="button"
+              class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-dashed border-gray-200 text-xs text-gray-400 hover:text-blue-600 hover:border-blue-300 hover:bg-blue-50 transition-colors"
+              @click="openAddSource"
             >
               <svg
                 class="w-3.5 h-3.5"
                 fill="none"
-                stroke="currentColor"
-                stroke-width="2"
                 viewBox="0 0 24 24"
+                stroke-width="2"
+                stroke="currentColor"
               >
                 <path
                   stroke-linecap="round"
                   stroke-linejoin="round"
-                  d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L6.832 19.82a4.5 4.5 0 01-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 011.13-1.897L16.863 4.487z"
+                  d="M12 4.5v15m7.5-7.5h-15"
                 />
               </svg>
-            </span>
-          </button>
-
-          <!-- Add source pill -->
-          <button
-            type="button"
-            class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-dashed border-gray-200 text-xs text-gray-400 hover:text-blue-600 hover:border-blue-300 hover:bg-blue-50 transition-colors"
-            @click="openAddSource"
+              Add
+            </button>
+          </div>
+          <p
+            v-if="noActiveSourceHint"
+            data-testid="no-active-source-hint"
+            class="text-xs text-blue-600 mt-2"
           >
-            <svg
-              class="w-3.5 h-3.5"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke-width="2"
-              stroke="currentColor"
-            >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                d="M12 4.5v15m7.5-7.5h-15"
-              />
-            </svg>
-            Add
-          </button>
+            {{ noActiveSourceHint }}
+          </p>
         </div>
-        <p
-          v-if="noActiveSourceHint"
-          data-testid="no-active-source-hint"
-          class="text-xs text-blue-600 mt-2"
-        >
-          {{ noActiveSourceHint }}
-        </p>
 
         <!-- Stream Source Modal -->
         <StreamSourceModal
@@ -322,39 +351,47 @@
       <!-- Storage -->
       <div
         v-if="storage"
+        data-setting-section="storage"
         class="bg-white rounded-lg shadow-sm border border-gray-100 p-5"
       >
         <h2 class="text-base font-medium text-gray-800 mb-3">
           Storage
         </h2>
-        <div class="flex justify-between items-center mb-2">
-          <span class="text-sm text-gray-600">Disk Usage</span>
-          <span class="text-sm font-medium text-gray-800">{{ storage.percent_used }}%</span>
+        <div data-setting="storage">
+          <div class="flex justify-between items-center mb-2">
+            <span class="text-sm text-gray-600">Disk Usage</span>
+            <span class="text-sm font-medium text-gray-800">{{ storage.percent_used }}%</span>
+          </div>
+          <div class="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
+            <div
+              class="h-full rounded-full transition-all duration-300"
+              :class="storage.percent_used >= 75 ? 'bg-orange-500' : 'bg-green-500'"
+              :style="{ width: storage.percent_used + '%' }"
+            />
+          </div>
+          <div class="flex justify-between mt-2 text-xs text-gray-500">
+            <span>{{ storage.used_gb }}GB used</span>
+            <span>{{ storage.free_gb }}GB free of {{ storage.total_gb }}GB</span>
+          </div>
+          <p class="text-xs text-gray-400 mt-3">
+            Auto-cleanup removes oldest recordings when usage exceeds {{ settings.storage.trigger_percent }}%.
+          </p>
         </div>
-        <div class="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
-          <div
-            class="h-full rounded-full transition-all duration-300"
-            :class="storage.percent_used >= 75 ? 'bg-orange-500' : 'bg-green-500'"
-            :style="{ width: storage.percent_used + '%' }"
-          />
-        </div>
-        <div class="flex justify-between mt-2 text-xs text-gray-500">
-          <span>{{ storage.used_gb }}GB used</span>
-          <span>{{ storage.free_gb }}GB free of {{ storage.total_gb }}GB</span>
-        </div>
-        <p class="text-xs text-gray-400 mt-3">
-          Auto-cleanup removes oldest recordings when usage exceeds {{ settings.storage.trigger_percent }}%.
-        </p>
       </div>
 
       <!-- Security (Collapsible) -->
       <CollapsibleSection
+        v-model:open="openSections.security"
+        data-setting-section="security"
         title="Security"
         subtitle="Authentication and public access controls"
         body-class="border-t border-gray-100 p-5 space-y-4"
       >
         <!-- Auth Toggle -->
-        <div class="flex items-center justify-between">
+        <div
+          data-setting="auth"
+          class="flex items-center justify-between"
+        >
           <div>
             <label class="text-sm text-gray-600">Require Authentication</label>
             <p class="text-xs text-gray-400">
@@ -371,6 +408,7 @@
         <!-- Public Access Options (when auth enabled) -->
         <div
           v-if="auth.authStatus.value.authEnabled"
+          data-setting="public_access"
           class="bg-gray-50 rounded-lg p-3 space-y-3"
         >
           <!-- Master switch: limited public view vs. full login wall. When off,
@@ -393,6 +431,7 @@
           <!-- Broaden the public view to extra features -->
           <div
             v-if="settings.access.public_access"
+            data-setting="public_features"
             class="space-y-2 border-t border-gray-200 pt-2"
           >
             <p class="text-xs text-gray-500">
@@ -416,6 +455,7 @@
         <!-- Change Password (when auth enabled and setup complete) -->
         <button
           v-if="auth.authStatus.value.authEnabled && auth.authStatus.value.setupComplete"
+          data-setting="change_password"
           class="text-sm text-blue-600 hover:text-blue-800"
           @click="showChangePassword = true"
         >
@@ -431,7 +471,10 @@
         </div>
 
         <!-- Password Reset Help -->
-        <p class="text-xs text-gray-400">
+        <p
+          data-setting="reset_password"
+          class="text-xs text-gray-400"
+        >
           Forgot password? Create a file named <code class="bg-gray-100 px-1 rounded">RESET_PASSWORD</code>
           in <code class="bg-gray-100 px-1 rounded">data/config/</code> on your Pi to reset.
         </p>
@@ -439,12 +482,14 @@
 
       <!-- Detection (Collapsible) -->
       <CollapsibleSection
+        v-model:open="openSections.detection"
+        data-setting-section="detection"
         title="Detection"
         subtitle="Model, sensitivity, and recording settings"
         body-class="border-t border-gray-100 p-5 space-y-6"
       >
         <!-- Model Selection -->
-        <div>
+        <div data-setting="model">
           <label
             for="modelType"
             class="block text-sm text-gray-600 mb-1"
@@ -466,7 +511,7 @@
           <div
             class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
           >
-            <div>
+            <div data-setting="sensitivity">
               <div class="flex justify-between items-center mb-2">
                 <label
                   for="sensitivity"
@@ -487,7 +532,7 @@
                 Higher = more detections
               </p>
             </div>
-            <div>
+            <div data-setting="confidence">
               <div class="flex justify-between items-center mb-2">
                 <label
                   for="cutoff"
@@ -509,7 +554,7 @@
               </p>
             </div>
             <!-- Location Filter Threshold (V2.4 meta-model / V3.1 geomodel) -->
-            <div>
+            <div data-setting="location_filter">
               <div class="flex justify-between items-center mb-2">
                 <label
                   for="speciesFilterThreshold"
@@ -540,7 +585,7 @@
         <!-- Recording Settings -->
         <div class="pt-4 border-t border-gray-100">
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div>
+            <div data-setting="chunk_length">
               <label
                 for="recordingLength"
                 class="block text-sm text-gray-600 mb-1"
@@ -552,7 +597,7 @@
                 fluid
               />
             </div>
-            <div>
+            <div data-setting="overlap">
               <label
                 for="overlap"
                 class="block text-sm text-gray-600 mb-1"
@@ -569,7 +614,10 @@
 
         <!-- Quiet Hours — saves immediately (no restart): the recorder
              re-evaluates the schedule every few seconds. -->
-        <div class="pt-4 border-t border-gray-100">
+        <div
+          data-setting="quiet_hours"
+          class="pt-4 border-t border-gray-100"
+        >
           <div class="flex items-center justify-between gap-4">
             <div>
               <label
@@ -632,12 +680,17 @@
 
       <!-- Species Filter (Collapsible) -->
       <CollapsibleSection
+        v-model:open="openSections.species"
+        data-setting-section="species"
         title="Species Filter"
         subtitle="Allowed, blocked, and always-include species lists"
       >
         <div class="space-y-3">
           <!-- Allowed Species -->
-          <div class="border border-gray-200 rounded-lg p-3">
+          <div
+            data-setting="allowed_species"
+            class="border border-gray-200 rounded-lg p-3"
+          >
             <div class="flex items-center justify-between">
               <div>
                 <h4 class="text-sm font-medium text-gray-700">
@@ -681,7 +734,10 @@
           </div>
 
           <!-- Blocked Species -->
-          <div class="border border-gray-200 rounded-lg p-3">
+          <div
+            data-setting="blocked_species"
+            class="border border-gray-200 rounded-lg p-3"
+          >
             <div class="flex items-center justify-between">
               <div>
                 <h4 class="text-sm font-medium text-gray-700">
@@ -725,7 +781,10 @@
           </div>
 
           <!-- Always Include Species -->
-          <div class="border border-gray-200 rounded-lg p-3">
+          <div
+            data-setting="included_species"
+            class="border border-gray-200 rounded-lg p-3"
+          >
             <div class="flex items-center justify-between">
               <div>
                 <h4 class="text-sm font-medium text-gray-700">
@@ -778,11 +837,16 @@
 
       <!-- Notifications (Collapsible) -->
       <CollapsibleSection
+        v-model:open="openSections.notifications"
+        data-setting-section="notifications"
         title="Notifications"
         subtitle="Detection and system status alerts"
       >
         <!-- Apprise URLs -->
-        <div class="mb-4">
+        <div
+          data-setting="notification_services"
+          class="mb-4"
+        >
           <label class="block text-sm text-gray-600 mb-1">Notification Services</label>
 
           <!-- Service pills -->
@@ -856,7 +920,10 @@
         </div>
 
         <!-- Trigger: Every Detection -->
-        <div class="flex items-center justify-between py-2 border-t border-gray-100">
+        <div
+          data-setting="every_detection"
+          class="flex items-center justify-between py-2 border-t border-gray-100"
+        >
           <div>
             <label class="text-sm text-gray-600">Every Detection</label>
             <p class="text-xs text-gray-400">
@@ -872,6 +939,7 @@
         <!-- Rate Limit (visible when Every Detection is on) -->
         <div
           v-if="settings.notifications.every_detection"
+          data-setting="cooldown"
           class="pl-4 pb-2"
         >
           <label class="block text-xs text-gray-500 mb-1.5">Cooldown per species</label>
@@ -891,7 +959,10 @@
         </div>
 
         <!-- Trigger: First of Day -->
-        <div class="flex items-center justify-between py-2 border-t border-gray-100">
+        <div
+          data-setting="first_of_day"
+          class="flex items-center justify-between py-2 border-t border-gray-100"
+        >
           <div>
             <label class="text-sm text-gray-600">First of Day</label>
             <p class="text-xs text-gray-400">
@@ -905,7 +976,10 @@
         </div>
 
         <!-- Trigger: New Species -->
-        <div class="flex items-center justify-between py-2 border-t border-gray-100">
+        <div
+          data-setting="new_species"
+          class="flex items-center justify-between py-2 border-t border-gray-100"
+        >
           <div>
             <label class="text-sm text-gray-600">New Species</label>
             <p class="text-xs text-gray-400">
@@ -919,7 +993,10 @@
         </div>
 
         <!-- Trigger: Rare Species -->
-        <div class="flex items-center justify-between py-2 border-t border-gray-100">
+        <div
+          data-setting="rare_species"
+          class="flex items-center justify-between py-2 border-t border-gray-100"
+        >
           <div>
             <label class="text-sm text-gray-600">Rare Species</label>
             <p class="text-xs text-gray-400">
@@ -935,6 +1012,7 @@
         <!-- Rare Species Options (visible when Rare Species is on) -->
         <div
           v-if="settings.notifications.rare_species"
+          data-setting="rare_options"
           class="pl-4 pb-2 space-y-2"
         >
           <div>
@@ -972,7 +1050,10 @@
         </div>
 
         <!-- Trigger: Audio Status -->
-        <div class="flex items-center justify-between py-2 border-t border-gray-100">
+        <div
+          data-setting="audio_status"
+          class="flex items-center justify-between py-2 border-t border-gray-100"
+        >
           <div>
             <label class="text-sm text-gray-600">Audio Status</label>
             <p class="text-xs text-gray-400">
@@ -988,11 +1069,13 @@
 
       <!-- Integrations (Collapsible) -->
       <CollapsibleSection
+        v-model:open="openSections.integrations"
+        data-setting-section="integrations"
         title="Integrations"
         subtitle="External service connections"
       >
         <!-- BirdWeather -->
-        <div>
+        <div data-setting="birdweather">
           <label
             for="birdweatherId"
             class="block text-sm text-gray-600 mb-1"
@@ -1018,11 +1101,13 @@
 
       <!-- Personalization (Collapsible) -->
       <CollapsibleSection
+        v-model:open="openSections.personalization"
+        data-setting-section="personalization"
         title="Personalization"
         subtitle="Units, display, and playback preferences"
         body-class="border-t border-gray-100 p-5 space-y-6"
       >
-        <div>
+        <div data-setting="station_name">
           <label
             for="stationName"
             class="block text-sm text-gray-600 mb-1"
@@ -1040,7 +1125,10 @@
           </p>
         </div>
 
-        <div class="pt-4 border-t border-gray-100">
+        <div
+          data-setting="site_url"
+          class="pt-4 border-t border-gray-100"
+        >
           <label
             for="siteUrl"
             class="block text-sm text-gray-600 mb-1"
@@ -1064,7 +1152,10 @@
           </p>
         </div>
 
-        <div class="pt-4 border-t border-gray-100">
+        <div
+          data-setting="bird_language"
+          class="pt-4 border-t border-gray-100"
+        >
           <label
             for="birdNameLanguage"
             class="block text-sm text-gray-600 mb-1"
@@ -1080,7 +1171,10 @@
           </p>
         </div>
 
-        <div class="pt-4 border-t border-gray-100 flex items-center justify-between">
+        <div
+          data-setting="metric_units"
+          class="pt-4 border-t border-gray-100 flex items-center justify-between"
+        >
           <div>
             <label class="text-sm text-gray-600">Use Metric Units</label>
             <p class="text-xs text-gray-400">
@@ -1094,7 +1188,10 @@
           />
         </div>
 
-        <div class="pt-4 border-t border-gray-100 flex items-center justify-between">
+        <div
+          data-setting="clock_24h"
+          class="pt-4 border-t border-gray-100 flex items-center justify-between"
+        >
           <div>
             <label class="text-sm text-gray-600">Use 24-hour Clock</label>
             <p class="text-xs text-gray-400">
@@ -1108,7 +1205,10 @@
           />
         </div>
 
-        <div class="pt-4 border-t border-gray-100 flex items-center justify-between">
+        <div
+          data-setting="normalize"
+          class="pt-4 border-t border-gray-100 flex items-center justify-between"
+        >
           <div>
             <label class="text-sm text-gray-600">Normalize Recording</label>
             <p class="text-xs text-gray-400">
@@ -1125,12 +1225,15 @@
 
       <!-- Management (Collapsible) -->
       <CollapsibleSection
+        v-model:open="openSections.management"
+        data-setting-section="management"
         title="Management"
         subtitle="System logs and service controls"
       >
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <!-- System Logs Button -->
           <button
+            data-setting="logs"
             class="py-2 text-sm text-gray-600 hover:text-gray-800 hover:bg-gray-50 border border-gray-200 rounded-lg transition-colors"
             @click="showLogsModal = true"
           >
@@ -1139,6 +1242,7 @@
 
           <!-- Restart Services Button -->
           <button
+            data-setting="restart"
             class="py-2 text-sm text-gray-600 hover:text-gray-800 border border-gray-200 rounded-lg transition-colors"
             :class="restartInProgress
               ? 'opacity-50 cursor-not-allowed'
@@ -1152,7 +1256,10 @@
       </CollapsibleSection>
 
       <!-- Data Management -->
-      <div class="bg-white rounded-lg shadow-sm border border-gray-100 p-5">
+      <div
+        data-setting-section="data"
+        class="bg-white rounded-lg shadow-sm border border-gray-100 p-5"
+      >
         <h2 class="text-base font-medium text-gray-800 mb-1">
           Data
         </h2>
@@ -1161,12 +1268,14 @@
         </p>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <button
+            data-setting="import"
             class="py-2 text-sm text-center text-gray-600 hover:text-gray-800 hover:bg-gray-50 border border-gray-200 rounded-lg transition-colors"
             @click="showMigrationModal = true"
           >
             Import from BirdNET-Pi
           </button>
           <button
+            data-setting="export"
             class="py-2 text-sm text-center text-gray-600 hover:text-gray-800 hover:bg-gray-50 border border-gray-200 rounded-lg transition-colors"
             @click="showExportModal = true"
           >
@@ -1178,6 +1287,7 @@
       <!-- System -->
       <div
         id="system-updates"
+        data-setting-section="system"
         class="bg-white rounded-lg shadow-sm border border-gray-100 p-5"
       >
         <div class="flex items-center justify-between mb-3">
@@ -1209,6 +1319,7 @@
         <!-- Update Channel Toggle -->
         <div
           v-if="!isHomeAssistantMode"
+          data-setting="update_channel"
           class="flex items-center justify-between mb-4"
         >
           <div>
@@ -1227,6 +1338,7 @@
         <!-- Update Available -->
         <div
           v-if="systemUpdate.updateAvailable.value && systemUpdate.updateInfo.value"
+          data-setting="updates"
           class="mb-3 p-3 bg-blue-50 rounded-lg"
         >
           <div class="flex items-center justify-between">
@@ -1269,6 +1381,7 @@
 
         <!-- Check for Updates Button -->
         <button
+          data-setting="updates"
           :disabled="systemUpdate.checking.value || systemUpdate.updating.value || serviceRestart.isRestarting.value"
           class="w-full py-2 text-sm text-gray-600 hover:text-gray-800 hover:bg-gray-50 border border-gray-200 rounded-lg transition-colors disabled:text-gray-400 disabled:hover:bg-transparent"
           @click="systemUpdate.checkForUpdates({ force: true })"
@@ -1280,6 +1393,7 @@
 
         <!-- GitHub Repository Link -->
         <a
+          data-setting="repository"
           :href="repositoryUrl"
           target="_blank"
           rel="noopener noreferrer"
@@ -1611,7 +1725,7 @@
 </template>
 
   <script>
-import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { useSystemUpdate } from '@/composables/useSystemUpdate'
 import { captureRestartBaseline, requestRestart, useServiceRestart } from '@/composables/useServiceRestart'
@@ -1642,6 +1756,8 @@ import AddNotificationModal from '@/components/AddNotificationModal.vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import StreamSourceModal from '@/components/StreamSourceModal.vue'
 import CollapsibleSection from '@/components/CollapsibleSection.vue'
+import SettingsSearchBar from '@/components/SettingsSearchBar.vue'
+import SearchIcon from '@/components/icons/SearchIcon.vue'
 import ToggleSwitch from '@/components/ToggleSwitch.vue'
 import LogsModal from '@/components/LogsModal.vue'
 import Spinner from '@/components/Spinner.vue'
@@ -1674,6 +1790,8 @@ export default {
     ConfirmModal,
     StreamSourceModal,
     CollapsibleSection,
+    SettingsSearchBar,
+    SearchIcon,
     ToggleSwitch,
     LogsModal,
     Spinner,
@@ -1681,6 +1799,37 @@ export default {
   },
   setup() {
     // Composables
+    // Search opens from the header button or "/" (when not typing in a field)
+    // and folds back to the title once it is empty and loses focus.
+    const searchOpen = ref(false)
+    const openSections = reactive({})
+    const onSearchShortcut = (e) => {
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || !loaded.value || searchOpen.value) return
+      const t = e.target
+      if (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) return
+      e.preventDefault()
+      searchOpen.value = true
+    }
+    // Close search, open the setting's section, then scroll its row into
+    // view and flash it. Falls back to the parent row, then the section card,
+    // when the row isn't rendered (e.g. Allow Public Access while
+    // authentication is off).
+    const onSearchSelect = async (entry) => {
+      searchOpen.value = false
+      openSections[entry.section] = true
+      await nextTick()
+      const el = document.querySelector(`[data-setting="${entry.id}"]`) ||
+        (entry.parent && document.querySelector(`[data-setting="${entry.parent}"]`)) ||
+        document.querySelector(`[data-setting-section="${entry.section}"]`)
+      if (!el) return
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      el.classList.remove('setting-flash')
+      void el.offsetWidth // restart the animation if it is still running
+      el.classList.add('setting-flash')
+      setTimeout(() => el.classList.remove('setting-flash'), 2000)
+    }
+    onMounted(() => document.addEventListener('keydown', onSearchShortcut))
+    onUnmounted(() => document.removeEventListener('keydown', onSearchShortcut))
     const serviceRestart = useServiceRestart()
     const auth = useAuth()
     const unitSettings = useUnitSettings()
@@ -2954,6 +3103,9 @@ export default {
     })
 
     return {
+      searchOpen,
+      openSections,
+      onSearchSelect,
       scrollToSystemUpdates,
       settingsStatusLoading,
       modelName,
@@ -3092,6 +3244,25 @@ export default {
 </script>
 
   <style scoped>
+  /* Added by onSearchSelect to the row a search result jumps to. */
+  .setting-flash {
+    border-radius: 0.375rem;
+    animation: setting-flash 2s ease-out;
+  }
+  @keyframes setting-flash {
+    0%, 30% {
+      background-color: rgb(219 234 254);
+      box-shadow: 0 0 0 6px rgb(219 234 254);
+    }
+    100% {
+      background-color: transparent;
+      box-shadow: 0 0 0 6px transparent;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .setting-flash { animation-duration: 0.01s; }
+  }
+
   .source-changing {
     animation: source-change 2s ease-in-out infinite;
     opacity: 1;

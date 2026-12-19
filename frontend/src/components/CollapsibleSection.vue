@@ -2,7 +2,8 @@
   <div class="bg-white rounded-lg shadow-sm border border-gray-100">
     <button
       class="w-full p-5 flex items-center justify-between text-left hover:bg-gray-50 transition-colors rounded-lg"
-      @click="expanded = !expanded"
+      :aria-expanded="open"
+      @click="$emit('update:open', !open)"
     >
       <div>
         <h2 class="text-base font-medium text-gray-800">
@@ -15,12 +16,12 @@
       <ChevronIcon
         direction="down"
         class="w-5 h-5 text-gray-400 transition-transform duration-200"
-        :class="{ 'rotate-180': expanded }"
+        :class="{ 'rotate-180': open }"
       />
     </button>
 
     <div
-      v-show="expanded"
+      v-show="open"
       :class="bodyClass"
     >
       <slot />
@@ -29,7 +30,6 @@
 </template>
 
 <script>
-import { ref } from 'vue'
 import ChevronIcon from '@/components/icons/ChevronIcon.vue'
 
 export default {
@@ -47,11 +47,13 @@ export default {
     bodyClass: {
       type: String,
       default: 'border-t border-gray-100 p-5'
+    },
+    // v-model:open, so the page can open a section (e.g. Settings search)
+    open: {
+      type: Boolean,
+      default: false
     }
   },
-  setup() {
-    const expanded = ref(false)
-    return { expanded }
-  }
+  emits: ['update:open']
 }
 </script>

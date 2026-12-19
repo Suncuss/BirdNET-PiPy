@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Added search to the Settings page. Tap the magnifier next to Save (or press `/`), type what you are looking for, such as "password", "telegram" or "fahrenheit", and pick a result to open its section and jump straight to the setting.
 - Added stars for detections. Star a detection from its detail view or the Table to keep its recording from being removed by storage cleanup. A Starred filter on the Table and a Starred view on species pages list them, and data exports gain a `starred` column at the end. Stars are visible only to the station owner.
 - Changed the Charts page to remember how many species the Activity Overview shows (for example "All"), so it no longer resets each time you return to the page.
 - Added a Delete button to the detection detail view (the pop-up from the Table and Dashboard, and the standalone detection page), shown only to the station owner, including when opened from a notification link, and never to people you share a link with.
