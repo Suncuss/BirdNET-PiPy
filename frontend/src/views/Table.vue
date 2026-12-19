@@ -79,26 +79,6 @@
           </AppCombobox>
         </div>
 
-        <!-- Starred filter (owner only; stars are never shown to visitors) -->
-        <button
-          v-if="isAuthenticated"
-          type="button"
-          class="w-full sm:w-auto h-10 px-4 inline-flex items-center justify-center gap-2 text-sm font-medium rounded-md border transition-colors"
-          :class="starredOnly
-            ? 'border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100'
-            : 'border-gray-300 bg-white text-gray-600 hover:bg-gray-50'"
-          :aria-pressed="starredOnly"
-          title="Show only starred detections"
-          @click="toggleStarredFilter"
-        >
-          <font-awesome-icon
-            :icon="['fas', 'star']"
-            class="h-3.5 w-3.5"
-            :class="starredOnly ? 'text-amber-400' : 'text-gray-300'"
-          />
-          Starred
-        </button>
-
         <!-- Clear Filters -->
         <button
           v-if="hasActiveFilters"
@@ -112,6 +92,50 @@
 
     <!-- Content Area -->
     <div class="bg-white rounded-lg shadow">
+      <!-- Sort Controls -->
+      <div
+        v-if="showToolbar"
+        class="flex items-center gap-2 px-4 py-3 bg-gray-50 rounded-t-lg border-b border-gray-200"
+      >
+        <button
+          v-for="sort in SORT_OPTIONS"
+          :key="sort.field"
+          class="px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-200 inline-flex items-center gap-1"
+          :class="sortField === sort.field
+            ? 'bg-green-600 text-white shadow-sm ring-1 ring-green-600'
+            : 'bg-white text-gray-600 border border-gray-300 hover:bg-gray-50 hover:border-gray-400'"
+          @click="toggleSort(sort.field)"
+        >
+          <span>{{ sort.label }}</span>
+          <span
+            v-if="sortField === sort.field"
+            class="text-[10px]"
+          >
+            {{ sortOrder === 'desc' ? '▼' : '▲' }}
+          </span>
+        </button>
+        <!-- Starred filter (owner only; stars are never shown to visitors).
+             Icon-only on the narrowest phones so the row never overflows. -->
+        <button
+          v-if="isAuthenticated"
+          type="button"
+          class="ml-auto px-3 py-1.5 text-xs font-medium rounded-md border transition-colors inline-flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+          :class="starredOnly
+            ? 'border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100'
+            : 'border-gray-300 bg-white text-gray-600 hover:bg-gray-50 hover:border-gray-400'"
+          :aria-pressed="starredOnly"
+          title="Show only starred detections"
+          @click="toggleStarredFilter"
+        >
+          <font-awesome-icon
+            :icon="['fas', 'star']"
+            class="h-3 w-3"
+            :class="starredOnly ? 'text-amber-400' : 'text-gray-400'"
+          />
+          <span class="max-[399px]:sr-only">Starred</span>
+        </button>
+      </div>
+
       <!-- Loading -->
       <div
         v-if="isLoading"
@@ -173,27 +197,6 @@
 
       <!-- Data -->
       <template v-else>
-        <!-- Sort Controls -->
-        <div class="flex items-center gap-2 px-4 py-3 bg-gray-50 rounded-t-lg border-b border-gray-200">
-          <button
-            v-for="sort in SORT_OPTIONS"
-            :key="sort.field"
-            class="px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-200 inline-flex items-center gap-1"
-            :class="sortField === sort.field
-              ? 'bg-green-600 text-white shadow-sm ring-1 ring-green-600'
-              : 'bg-white text-gray-600 border border-gray-300 hover:bg-gray-50 hover:border-gray-400'"
-            @click="toggleSort(sort.field)"
-          >
-            <span>{{ sort.label }}</span>
-            <span
-              v-if="sortField === sort.field"
-              class="text-[10px]"
-            >
-              {{ sortOrder === 'desc' ? '▼' : '▲' }}
-            </span>
-          </button>
-        </div>
-
         <!-- Batch Action Bar -->
         <div
           v-if="isAuthenticated && selectedCount > 0"
@@ -570,6 +573,7 @@
 	import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
 	import { useRoute, useRouter } from 'vue-router'
 	import { library } from '@fortawesome/fontawesome-svg-core'
+	import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 	import { faPlay, faPause, faCircleInfo, faTrashAlt, faStar } from '@fortawesome/free-solid-svg-icons'
 	
 	import api from '@/services/api'
@@ -770,6 +774,12 @@ const applyFilters = () => {
     hour: selectedHour.value
   })
 }
+
+// Sort + Starred row: shown over a list, and over an empty starred list so
+// the filter can be switched back off where it was switched on.
+const showToolbar = computed(() =>
+  !isLoading.value && !error.value && (detections.value.length > 0 || starredOnly.value)
+)
 
 const toggleStarredFilter = () => {
   setFilters({ starred: !starredOnly.value })

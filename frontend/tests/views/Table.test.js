@@ -822,7 +822,15 @@ describe('Table.vue', () => {
       expect(wrapper.findAll('button[aria-label="Star"], button[aria-label="Unstar"]')).toHaveLength(0)
     })
 
+    it('the Starred filter shows its star icon', async () => {
+      // Guards the FontAwesomeIcon import: an unresolved component renders nothing
+      withDetections(sampleDetections)
+      const wrapper = await mountTable()
+      expect(wrapper.find('button[title="Show only starred detections"] svg').exists()).toBe(true)
+    })
+
     it('the Starred filter fetches starred=1 and keeps it in the URL', async () => {
+      withDetections(sampleDetections)
       const wrapper = await mountTable()
       await wrapper.find('button[title="Show only starred detections"]').trigger('click')
       await flushPromises()
@@ -839,7 +847,14 @@ describe('Table.vue', () => {
       const detectionCalls = mockApi.get.mock.calls.filter(([url]) => url === '/detections')
       expect(detectionCalls[0][1].params.starred).toBe(1)
       expect(wrapper.find('button[title="Show only starred detections"]').attributes('aria-pressed')).toBe('true')
+      // The toggle stays over the empty starred list, so it can be switched off
       expect(wrapper.text()).toContain('No starred detections')
+    })
+
+    it('hides the sort and Starred row over an empty unfiltered list', async () => {
+      withDetections([])
+      const wrapper = await mountTable()
+      expect(wrapper.find('button[title="Show only starred detections"]').exists()).toBe(false)
     })
   })
 
