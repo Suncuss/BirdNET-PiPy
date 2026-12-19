@@ -156,6 +156,17 @@ init_user_vars() {
     ACTUAL_GID=$(id -g "$ACTUAL_USER")
 }
 
+# git refuses a checkout owned by another account. Under sudo it trusts one
+# owned by SUDO_UID, but root running for --user (no sudo) has no SUDO_UID, so
+# vouch for this install's own checkout the same way. Env-scoped: nothing is
+# written to root's git config.
+trust_user_checkout() {
+    [ -z "${SUDO_UID:-}" ] || return 0
+    export GIT_CONFIG_COUNT=1
+    export GIT_CONFIG_KEY_0=safe.directory
+    export GIT_CONFIG_VALUE_0="${PROJECT_ROOT:-/home/$ACTUAL_USER/BirdNET-PiPy}"
+}
+
 # Resolve a command's binary path (checks PATH, then common sbin locations)
 _bin() {
     command -v "$1" 2>/dev/null \
@@ -1410,6 +1421,7 @@ main() {
 
     # Compute actual user details once (used by all functions below)
     init_user_vars
+    trust_user_checkout
 
     # Handle update mode early (before any installation steps)
     if [ "$UPDATE_MODE" = true ]; then

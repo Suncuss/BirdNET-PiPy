@@ -1,4 +1,4 @@
-"""Detection endpoints: table/trends reads, CSV exports, deletes.
+"""Detection endpoints: table/trends reads, CSV exports, deletes, stars.
 
 Both exports — the streaming CSV and the prepared-zip jobs (core.export_jobs)
 — batch DB reads so a million-row export stays a sequence of quick executor
@@ -17,6 +17,7 @@ from core.api_utils import (
     _resolve_species_filter,
     handle_api_errors,
     log_data_metrics,
+    truthy_query_arg,
 )
 from core.auth import get_request_tier, require_auth, require_feature
 from core.bird_name_utils import DEFAULT_BIRD_NAME_LANGUAGE, get_bird_name_language
@@ -129,6 +130,8 @@ def get_detections():
     - hour: Filter by hour of day, integer 0-23
     - sort: Sort field - timestamp, confidence, common_name (default: timestamp)
     - order: Sort order - asc, desc (default: desc)
+    - starred: 1 to list only starred detections (owner only; ignored for
+      anonymous callers, who never see stars)
     """
     page = request.args.get('page', default=1, type=int)
     per_page = request.args.get('per_page', default=25, type=int)
@@ -166,10 +169,12 @@ def get_detections():
     # can't expose the full historical archive and every visible row's media stays
     # playable (its signature is minted). Owners see the full table. Applies to
     # both query paths below.
-    if get_request_tier() == 'public':
+    is_owner = get_request_tier() == 'owner'
+    if not is_owner:
         cutoff_date = _public_window_cutoff_date()
         if not start_date or start_date < cutoff_date:
             start_date = cutoff_date
+    starred = is_owner and truthy_query_arg('starred')
 
     settings = load_user_settings()
     bird_name_language = get_bird_name_language(settings)
@@ -198,6 +203,8 @@ def get_detections():
             species=common,
             scientific_name=sci,
             hour=hour,
+            starred=starred,
+            with_stars=is_owner,
         )
     else:
         detections, total_count = _run_db(
@@ -211,6 +218,8 @@ def get_detections():
             order=order,
             scientific_name=sci,
             hour=hour,
+            starred=starred,
+            with_stars=is_owner,
         )
     detections = _localize_detection_list(detections, settings=settings)
 
@@ -496,6 +505,35 @@ def delete_detections_batch():
         'deleted_ids': deleted,
         'errors': failed
     })
+
+
+@api.route('/api/detections/<int:detection_id>/star', methods=['PUT'])
+@log_api_request
+@require_auth
+@handle_api_errors
+def set_detection_star(detection_id):
+    """Star or unstar a detection (owner only).
+
+    Request body: { "starred": true|false }. Idempotent, so a retry or a
+    double tap is harmless. A starred detection's recording is kept by
+    storage cleanup.
+    """
+    data = request.get_json(silent=True) or {}
+    starred = data.get('starred')
+    if not isinstance(starred, bool):
+        return jsonify({'error': 'starred must be true or false'}), 400
+
+    try:
+        found = _run_db(infra.db_manager.set_detection_starred,
+                        detection_id, starred)
+    except MaintenanceInProgressError:
+        body, status = _MAINTENANCE_RESPONSE
+        return jsonify(body), status
+
+    if not found:
+        return jsonify({'error': 'Detection not found'}), 404
+
+    return jsonify({'id': detection_id, 'starred': starred})
 
 
 # Cache for available species (loaded from model labels file)

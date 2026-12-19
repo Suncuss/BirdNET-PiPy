@@ -277,7 +277,9 @@
           v-else
           class="text-center py-8 text-gray-500"
         >
-          No recordings available for this species.
+          {{ recordingSort === 'starred'
+            ? 'No starred recordings for this species yet.'
+            : 'No recordings available for this species.' }}
         </div>
 
         <!-- Pagination: 1 2 3 4 -->
@@ -325,7 +327,7 @@
 
 
 <script>
-import { ref, onMounted, onBeforeUnmount, computed, nextTick } from 'vue'
+import { ref, onMounted, onBeforeUnmount, computed, nextTick, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import Chart from 'chart.js/auto'
 import SpectrogramModal from '@/components/SpectrogramModal.vue'
@@ -358,7 +360,7 @@ export default {
   },
   setup() {
     const route = useRoute()
-    const { needsLogin } = useAuth()
+    const { needsLogin, isAuthenticated } = useAuth()
     const birdDetails = ref(null)
     const totalVisits = ref(0)
     const firstDetected = ref(null)
@@ -558,10 +560,14 @@ export default {
       }
     }
 
-    const recordingSortOptions = [
+    // "Starred" is the owner's own picks; visitors never see stars.
+    const recordingSortOptions = computed(() => [
       { label: 'Most Recent', shortLabel: 'Recent', value: 'recent' },
-      { label: 'Best Recordings', shortLabel: 'Best', value: 'best' }
-    ]
+      { label: 'Best Recordings', shortLabel: 'Best', value: 'best' },
+      ...(isAuthenticated.value
+        ? [{ label: 'Starred', shortLabel: 'Starred', value: 'starred' }]
+        : [])
+    ])
 
     // Handle sort change - re-fetch with new sort, reset to page 1
     const setRecordingSort = (value) => {
@@ -569,6 +575,12 @@ export default {
       recordingSort.value = value
       fetchRecordings()
     }
+
+    // Signing out while viewing "Starred" falls back to the default view
+    // (the server rejects that sort for visitors).
+    watch(isAuthenticated, (authed) => {
+      if (!authed && recordingSort.value === 'starred') setRecordingSort('recent')
+    })
 
     // Clean chart update function following Chart.js best practices
     const updateChart = async () => {

@@ -183,13 +183,38 @@ def _distribution_spec(view, anchor):
 _NO_FILTERS = "1=1"
 
 
-def _count_query(where_clause):
+# The columns a detection page/detail query reads (what _normalize_detection
+# expects), shared so a new column is added in one place.
+_PAGE_COLUMNS = (
+    "id, timestamp, group_timestamp, scientific_name, common_name, "
+    "confidence, latitude, longitude, cutoff, sensitivity, overlap, week, "
+    "extra, audio_source, media_bytes"
+)
+
+
+# FROM source for queries limited to starred detections. CROSS JOIN makes
+# SQLite read starred_detections first (documented: it never reorders a CROSS
+# JOIN), so the cost follows the number of stars, not the size of the species
+# or date range: left to the planner, `id IN (SELECT ...)` walked a common
+# species' whole index (150k rows) probing for stars. detections keeps its own
+# name, so filter fragments and PLAYABLE_MEDIA_CLAUSE stay valid unchanged.
+_STARRED_SOURCE = (
+    "starred_detections CROSS JOIN detections "
+    "ON detections.id = starred_detections.detection_id"
+)
+
+
+def _detections_source(starred=False):
+    return _STARRED_SOURCE if starred else "detections"
+
+
+def _count_query(where_clause, source="detections"):
     """COUNT query for a filter set. An unfiltered count omits the WHERE
     entirely so SQLite serves it from the b-tree row counter instead of
     walking a million-entry covering index (14ms vs 36ms measured)."""
     if where_clause == _NO_FILTERS:
-        return "SELECT COUNT(*) as total FROM detections"
-    return f"SELECT COUNT(*) as total FROM detections WHERE {where_clause}"
+        return f"SELECT COUNT(*) as total FROM {source}"
+    return f"SELECT COUNT(*) as total FROM {source} WHERE {where_clause}"
 
 
 def _normalize_species_keys(scientific_name):
@@ -1085,7 +1110,7 @@ class DatabaseManager:
 
     def get_bird_recordings(self, species_name=None, sort='recent', limit=None,
                              *, scientific_name=None, since=None,
-                             require_media=False):
+                             require_media=False, with_stars=False):
         """
         Get recordings for a species with sorting options.
 
@@ -1095,7 +1120,9 @@ class DatabaseManager:
 
         Args:
             species_name: Bird species common name (legacy fallback)
-            sort: 'recent' (timestamp DESC) or 'best' (confidence DESC)
+            sort: 'recent' (timestamp DESC), 'best' (confidence DESC) or
+                'starred' (starred only, newest first; read from the star
+                table first, see _STARRED_SOURCE)
             limit: Optional max number of records (None = all)
             scientific_name: Stable species key (preferred when known)
             since: Optional ISO timestamp lower bound (timestamp >= since), used
@@ -1106,6 +1133,7 @@ class DatabaseManager:
                 pass True only once the resolution frontier is complete —
                 unresolved (NULL) rows can't be judged in SQL and would be
                 wrongly hidden.
+            with_stars: Add each row's ``starred`` flag (owner payloads only)
 
         Returns:
             List of recording dicts with id, timestamp, common_name, confidence,
@@ -1123,13 +1151,14 @@ class DatabaseManager:
         species_clause, species_params = _species_where(filter_col, filter_values)
         window_clause = "AND timestamp >= ?" if since else ""
         order_by = "confidence DESC" if sort == 'best' else "timestamp DESC"
+        source = _detections_source(sort == 'starred')
         # The "both audio AND spectrogram" page rule (spectrogram
         # generation can fail independently) — see PLAYABLE_MEDIA_CLAUSE.
         media_clause = PLAYABLE_MEDIA_CLAUSE if require_media else ""
         query = f"""
         SELECT id, timestamp, common_name, confidence, extra, audio_source,
                media_bytes
-        FROM detections
+        FROM {source}
         WHERE {species_clause}
         {window_clause}
         {media_clause}
@@ -1152,7 +1181,8 @@ class DatabaseManager:
             cur.execute(query, params)
             rows = cur.fetchall()
 
-        recordings = self._normalize_detections(rows, include_filenames=True)
+        recordings = self._normalize_detections(rows, include_filenames=True,
+                                                with_stars=with_stars)
 
         logger.debug("Bird recordings retrieved", extra={
             'species': filter_values,
@@ -1395,8 +1425,9 @@ class DatabaseManager:
         For each species, protects the union of two sets:
         - Top N by confidence (keep_per_species)
         - Most recent N by timestamp (keep_recent_per_species)
-        A recording is a cleanup candidate only if it is outside both sets;
-        candidate count = total - len(protected).
+        plus every starred detection, without limit: a star is the owner's
+        explicit "keep this". A recording is a cleanup candidate only if it is
+        outside all of these; candidate count = total - len(protected).
 
         Species are keyed like _SPECIES_KEY: by scientific name, so a Turdus
         merula history split between V2's "Eurasian Blackbird" and V3's
@@ -1437,6 +1468,11 @@ class DatabaseManager:
                         f"ORDER BY {order_by}, id DESC LIMIT ?",
                         params + [keep])
                     protected.update(row[0] for row in cur.fetchall())
+
+            # The trigger removes a star with its detection, so every id here
+            # is a live row (total - len(protected) stays a true count).
+            cur.execute("SELECT detection_id FROM starred_detections")
+            protected.update(row[0] for row in cur.fetchall())
 
         logger.debug("Cleanup protected set computed", extra={
             'keep_per_species': keep_per_species,
@@ -1555,7 +1591,7 @@ class DatabaseManager:
     def get_paginated_detections(self, page=1, per_page=25, start_date=None,
                                   end_date=None, species=None, sort='timestamp',
                                   order='desc', *, scientific_name=None,
-                                  hour=None):
+                                  hour=None, starred=False, with_stars=False):
         """Get paginated detection records with optional filtering.
 
         Args:
@@ -1568,6 +1604,8 @@ class DatabaseManager:
             order: Sort order (asc, desc)
             scientific_name: Filter by scientific_name (preferred when known)
             hour: Filter by hour of day (integer 0-23)
+            starred: Only starred detections (see _STARRED_SOURCE)
+            with_stars: Add each row's ``starred`` flag (owner payloads only)
 
         Returns:
             tuple: (list of detections with filenames, total_count)
@@ -1591,28 +1629,14 @@ class DatabaseManager:
             hour=hour,
         )
 
-        count_query = _count_query(where_clause)
+        source = _detections_source(starred)
+        count_query = _count_query(where_clause, source)
 
         # Get paginated results
         # Using safe string interpolation for sort/order (validated above)
         data_query = f"""
-        SELECT
-            id,
-            timestamp,
-            group_timestamp,
-            scientific_name,
-            common_name,
-            confidence,
-            latitude,
-            longitude,
-            cutoff,
-            sensitivity,
-            overlap,
-            week,
-            extra,
-            audio_source,
-            media_bytes
-        FROM detections
+        SELECT {_PAGE_COLUMNS}
+        FROM {source}
         WHERE {where_clause}
         ORDER BY {sort} {order}
         LIMIT ? OFFSET ?
@@ -1630,7 +1654,8 @@ class DatabaseManager:
             rows = cur.fetchall()
 
         # Build detection list with filenames (batch media-name prefetch)
-        detections = self._normalize_detections(rows, include_filenames=True)
+        detections = self._normalize_detections(rows, include_filenames=True,
+                                                with_stars=with_stars)
 
         logger.debug("Paginated detections retrieved", extra={
             'page': page,
@@ -1678,7 +1703,8 @@ class DatabaseManager:
     def get_paginated_detections_localized(self, ordered_species, page=1,
                                             per_page=25, start_date=None,
                                             end_date=None, species=None, *,
-                                            scientific_name=None, hour=None):
+                                            scientific_name=None, hour=None,
+                                            starred=False, with_stars=False):
         """Paginated detections following a caller-supplied species order.
 
         ``ordered_species`` lists scientific_name values in final display
@@ -1690,6 +1716,10 @@ class DatabaseManager:
         counts to skip whole buckets before the requested offset, then
         index-served fetches for just the page rows. Nothing beyond the page
         is ever materialized, and no full-table sort runs.
+
+        ``starred`` limits the page to starred detections. Those are few by
+        nature, so they're fetched whole and put in species order here; the
+        bucket walk would instead run hundreds of per-species queries.
 
         Returns:
             tuple: (list of detections with filenames, total_count)
@@ -1703,6 +1733,11 @@ class DatabaseManager:
             hour=hour,
         )
 
+        if starred:
+            return self._starred_page_in_species_order(
+                ordered_species, where_clause, params, per_page, offset,
+                with_stars)
+
         count_query = _count_query(where_clause)
 
         bucket_count_query = f"""
@@ -1712,22 +1747,7 @@ class DatabaseManager:
         """
 
         bucket_page_query = f"""
-        SELECT
-            id,
-            timestamp,
-            group_timestamp,
-            scientific_name,
-            common_name,
-            confidence,
-            latitude,
-            longitude,
-            cutoff,
-            sensitivity,
-            overlap,
-            week,
-            extra,
-            audio_source,
-            media_bytes
+        SELECT {_PAGE_COLUMNS}
         FROM detections
         WHERE {where_clause} AND scientific_name = ?
         ORDER BY timestamp DESC, id DESC
@@ -1759,8 +1779,33 @@ class DatabaseManager:
                 rows.extend(cur.fetchall())
                 remaining_offset = 0
 
-        detections = self._normalize_detections(rows, include_filenames=True)
+        detections = self._normalize_detections(rows, include_filenames=True,
+                                                with_stars=with_stars)
         return detections, total_count
+
+    def _starred_page_in_species_order(self, ordered_species, where_clause,
+                                       params, per_page, offset, with_stars):
+        """The localized-name page for the starred filter: every matching
+        starred row, ordered like the bucket walk (species order, then newest
+        first), then sliced. Species missing from the order sort last."""
+        query = f"""
+        SELECT {_PAGE_COLUMNS}
+        FROM {_STARRED_SOURCE}
+        WHERE {where_clause}
+        """
+        with self.get_db_connection() as conn:
+            rows = conn.execute(query, params).fetchall()
+
+        rank = {sci: i for i, sci in enumerate(ordered_species)}
+        last = len(rank)
+        # Newest first within a species: sort by (timestamp, id) descending,
+        # then stably by species rank ascending.
+        rows.sort(key=lambda r: (r['timestamp'], r['id']), reverse=True)
+        rows.sort(key=lambda r: rank.get(r['scientific_name'], last))
+        page_rows = rows[offset:offset + per_page]
+        return (self._normalize_detections(page_rows, include_filenames=True,
+                                           with_stars=with_stars),
+                len(rows))
 
     def count_detections_for_export(self, start_date=None, end_date=None):
         """Rows an export over this date range will contain — the progress
@@ -1838,7 +1883,11 @@ class DatabaseManager:
             overlap,
             week,
             COALESCE(extra, '{{}}') AS extra,
-            audio_source
+            audio_source,
+            -- A probe per row into the small star table; the outer plan
+            -- (the keyset walk) is unaffected by a SELECT-list subquery.
+            EXISTS (SELECT 1 FROM starred_detections s
+                    WHERE s.detection_id = detections.id) AS starred
         FROM detections
         WHERE {where_clause}
         ORDER BY timestamp DESC, id DESC
@@ -1850,32 +1899,18 @@ class DatabaseManager:
             cur.execute(query, params + [limit])
             return cur.fetchall()
 
-    def get_detection_by_id(self, detection_id):
+    def get_detection_by_id(self, detection_id, *, with_stars=False):
         """Get a single detection by ID.
 
         Args:
             detection_id: The detection ID
+            with_stars: Add its ``starred`` flag (owner payloads only)
 
         Returns:
             dict: Detection record or None if not found
         """
-        query = """
-        SELECT
-            id,
-            timestamp,
-            group_timestamp,
-            scientific_name,
-            common_name,
-            confidence,
-            latitude,
-            longitude,
-            cutoff,
-            sensitivity,
-            overlap,
-            week,
-            extra,
-            audio_source,
-            media_bytes
+        query = f"""
+        SELECT {_PAGE_COLUMNS}
         FROM detections
         WHERE id = ?
         """
@@ -1884,9 +1919,12 @@ class DatabaseManager:
             cur.execute(query, (detection_id,))
             row = cur.fetchone()
 
-        if row:
-            return self._normalize_detection(row, include_filenames=True)
-        return None
+        if row is None:
+            return None
+        detection = self._normalize_detection(row, include_filenames=True)
+        if with_stars:
+            detection['starred'] = bool(self.get_starred_ids([detection_id]))
+        return detection
 
     def get_group_detection_windows(self, detection):
         """Timestamp + confidence of every detection of the same species in
@@ -1956,6 +1994,59 @@ class DatabaseManager:
             changed = media_ownership.rename_media(cur, old_name, new_name)
             conn.commit()
         return changed
+
+    # -------------------------------------------------------------------------
+    # Stars ("keep this"): starred_detections, see db_schema
+    # -------------------------------------------------------------------------
+
+    def set_detection_starred(self, detection_id, starred):
+        """Star or unstar a detection. Idempotent: starring a starred one
+        keeps its original starred_at, unstarring an unstarred one is a no-op.
+
+        Returns:
+            bool: False if the detection doesn't exist, else True
+
+        Raises:
+            maintenance_lease.MaintenanceInProgressError: while the one-time
+            index build holds the writer lock (same contract as deletes; the
+            caller answers with a retryable maintenance response).
+        """
+        if maintenance_lease.index_build_active(self):
+            raise maintenance_lease.MaintenanceInProgressError(
+                'index build in progress')
+        with self.get_db_connection() as conn:
+            # Existence check and write in one write transaction, so a
+            # concurrent delete can't slip between them and strand a star
+            # (the delete trigger would already have run).
+            conn.execute("BEGIN IMMEDIATE")
+            cur = conn.cursor()
+            cur.execute("SELECT 1 FROM detections WHERE id = ?", (detection_id,))
+            if cur.fetchone() is None:
+                conn.rollback()
+                return False
+            if starred:
+                cur.execute(
+                    "INSERT OR IGNORE INTO starred_detections "
+                    "(detection_id, starred_at) VALUES (?, ?)",
+                    (detection_id, local_now().isoformat(timespec='seconds')))
+            else:
+                cur.execute("DELETE FROM starred_detections WHERE detection_id = ?",
+                            (detection_id,))
+            conn.commit()
+        return True
+
+    def get_starred_ids(self, detection_ids):
+        """The subset of ``detection_ids`` that is starred, as a set: one
+        primary-key probe per id into the small star table (a page's worth)."""
+        ids = [i for i in detection_ids if i is not None]
+        if not ids:
+            return set()
+        placeholders = ", ".join("?" * len(ids))
+        with self.get_db_connection() as conn:
+            rows = conn.execute(
+                "SELECT detection_id FROM starred_detections "
+                f"WHERE detection_id IN ({placeholders})", ids).fetchall()
+        return {row[0] for row in rows}
 
     def delete_detection(self, detection_id):
         """Delete a detection row and the media it owns.
@@ -2202,17 +2293,29 @@ class DatabaseManager:
                 result.setdefault(row['detection_id'], {})[row['kind']] = row['filename']
         return result
 
-    def _normalize_detections(self, rows, include_filenames=True):
+    def _normalize_detections(self, rows, include_filenames=True,
+                              with_stars=False):
         """Normalize a page of rows, batch-prefetching recorded media names
-        for resolved rows so lists don't pay a per-row lookup."""
+        for resolved rows so lists don't pay a per-row lookup.
+
+        ``with_stars`` adds each row's ``starred`` flag from one batched
+        lookup, inside the caller's DB job (no second executor turn). Owner
+        payloads only: callers pass it from the request tier, so anonymous
+        and share-link payloads never carry the field."""
         rows = [dict(r) for r in rows]
         media_names = None
         if include_filenames:
             resolved_ids = [r['id'] for r in rows
                             if r.get('media_bytes') is not None and 'id' in r]
             media_names = self._canonical_media_map(resolved_ids)
-        return [self._normalize_detection(r, include_filenames, media_names=media_names)
-                for r in rows]
+        detections = [self._normalize_detection(r, include_filenames,
+                                                media_names=media_names)
+                      for r in rows]
+        if with_stars:
+            starred = self.get_starred_ids([d.get('id') for d in detections])
+            for detection in detections:
+                detection['starred'] = detection.get('id') in starred
+        return detections
 
     def _normalize_detection(self, row, include_filenames=True, media_names=None):
         """Convert a database row to a normalized detection dict.

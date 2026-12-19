@@ -748,11 +748,18 @@ print('override: frontend publishes 8080')
 @test "integration: unattended install runs as direct root for the --user account" {
     # How an image's first-boot service calls it: plain root (no sudo, so no
     # SUDO_USER), the account named explicitly, and no --no-reboot: unattended
-    # must never reboot on its own (a reboot here would take the container down)
-    run env -u SUDO_USER bash "$PROJECT_DIR/install.sh" --unattended --user testuser --skip-build
+    # must never reboot on its own (a reboot here would take the container down).
+    # GIT_CONFIG_GLOBAL=/dev/null drops this container's root-level
+    # safe.directory, which a real Pi doesn't have: without it git refuses the
+    # user-owned checkout for root unless install.sh vouches for it.
+    run env -u SUDO_USER GIT_CONFIG_GLOBAL=/dev/null \
+        bash "$PROJECT_DIR/install.sh" --unattended --user testuser --skip-build
     echo "Install output: $output"
     [ "$status" -eq 0 ]
     [[ "$output" == *"Reboot skipped (--unattended"* ]]
+    [[ "$output" != *"dubious ownership"* ]]
+    # The branch comes from git; a refused read leaves it empty
+    [[ "$output" != *"Branch '' has no pre-built images"* ]]
 
     assert_file_contains "/etc/systemd/system/birdnet-pipy.service" "User=testuser"
     assert_service_enabled "birdnet-pipy"

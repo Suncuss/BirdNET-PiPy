@@ -286,11 +286,12 @@ export function useBirdCharts() {
     const { animate = true, title = 'Hourly Activity Heatmap', date = null } = options
 
     // Resolve the data point under a pointer event, or null if the pointer
-    // isn't over a cell. Shared by onClick (navigate) and onHover (cursor).
+    // isn't over a cell or the cell has no detections.
     const cellAtEvent = (event, chart) => {
       const items = chart.getElementsAtEventForMode(event, 'nearest', { intersect: true }, false)
       if (!items.length) return null
-      return chart.data.datasets[0].data[items[0].index] || null
+      const point = chart.data.datasets[0].data[items[0].index]
+      return point?.v > 0 ? point : null
     }
 
     const canvas = resolveCanvas(canvasRef)
@@ -306,6 +307,34 @@ export function useBirdCharts() {
     const rowStats = calculateRowStats(data)
     const [r, g, b] = secondaryRGB
     const hourLabels = generateHourLabels()
+
+    const navigate = (point, newTab) => {
+      if (!point) return
+      const link = tableDetectionsLink({ hour: point.hour, date, species: point.commonName })
+      if (newTab) window.open(router.resolve(link).href, '_blank', 'noopener')
+      else router.push(link)
+    }
+
+    // Chart.js doesn't forward auxclick. Bind to the chart lifetime so a
+    // redraw can't leave a second listener pointing at the previous date.
+    const onMiddleButton = (event) => {
+      if (event.button !== 1) return
+      const point = cellAtEvent(event, Chart.getChart(canvas))
+      if (!point) return
+      event.preventDefault() // Suppress middle-button autoscroll on mousedown.
+      if (event.type === 'auxclick') navigate(point, true)
+    }
+    const middleClickPlugin = {
+      id: 'heatmapMiddleClick',
+      afterInit() {
+        canvas.addEventListener('mousedown', onMiddleButton)
+        canvas.addEventListener('auxclick', onMiddleButton)
+      },
+      beforeDestroy() {
+        canvas.removeEventListener('mousedown', onMiddleButton)
+        canvas.removeEventListener('auxclick', onMiddleButton)
+      }
+    }
 
     const timeLayoutPlugin = {
       id: 'timeLayoutEmitter',
@@ -355,13 +384,8 @@ export function useBirdCharts() {
         responsive: true,
         animation: animate,
         maintainAspectRatio: false,
-        // Cell drill-down: a click on a non-empty cell deep-links the Table
-        // view to that species + hour (+ date). Empty cells (v <= 0) are
-        // inert so clicking the heatmap's whitespace does nothing.
         onClick: (event, _elements, chart) => {
-          const point = cellAtEvent(event, chart)
-          if (!point || point.v <= 0) return
-          router.push(tableDetectionsLink({ hour: point.hour, date, species: point.commonName }))
+          navigate(cellAtEvent(event, chart), event.native?.metaKey || event.native?.ctrlKey)
         },
         // A pointer cursor marks clickable (non-empty) cells. onHover fires
         // on every pointer move, so skip the CSSOM write unless the cursor
@@ -370,7 +394,7 @@ export function useBirdCharts() {
           const target = event?.native?.target
           if (!target) return
           const point = cellAtEvent(event, chart)
-          const cursor = point && point.v > 0 ? 'pointer' : 'default'
+          const cursor = point ? 'pointer' : 'default'
           if (target.style.cursor !== cursor) target.style.cursor = cursor
         },
         layout: {
@@ -428,7 +452,7 @@ export function useBirdCharts() {
           }
         }
       },
-      plugins: [createCustomGridPlugin(species), createMatrixLabelsPlugin(), timeLayoutPlugin]
+      plugins: [createCustomGridPlugin(species), createMatrixLabelsPlugin(), timeLayoutPlugin, middleClickPlugin]
     })
   }
 

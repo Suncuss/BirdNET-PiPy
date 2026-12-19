@@ -1,6 +1,7 @@
 /**
  * Tests for useTableData composable
  */
+import { flushPromises } from '@vue/test-utils'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { useTableData } from '@/composables/useTableData'
 import { httpError } from '../helpers/httpError'
@@ -213,6 +214,23 @@ describe('useTableData', () => {
       })
     })
 
+    it('sends starred=1 only while the Starred filter is on', async () => {
+      mockApi.get.mockResolvedValue({
+        data: { detections: [], pagination: { total_items: 0 } }
+      })
+      const { setFilters, clearFilters, hasActiveFilters } = useTableData()
+
+      setFilters({ starred: true })
+      await flushPromises()
+      expect(mockApi.get.mock.calls.at(-1)[1].params.starred).toBe(1)
+      expect(hasActiveFilters.value).toBe(true)
+
+      clearFilters()
+      await flushPromises()
+      expect(mockApi.get.mock.calls.at(-1)[1].params).not.toHaveProperty('starred')
+      expect(hasActiveFilters.value).toBe(false)
+    })
+
     it('includes hour filter in request params, including hour 0', async () => {
       mockApi.get.mockResolvedValue({
         data: { detections: [], pagination: { total_items: 0 } }
@@ -422,6 +440,39 @@ describe('useTableData', () => {
       expect(result).toBe(true)
       expect(mockApi.delete).toHaveBeenCalledWith('/detections/1', { timeout: 45000 })
       expect(mockApi.get).toHaveBeenCalled() // Should refresh after delete
+    })
+
+    it('drops a deleted detection from the selection', async () => {
+      mockApi.delete.mockResolvedValueOnce({
+        data: { status: 'deleted', id: 1, species: 'Robin' }
+      })
+      mockApi.get.mockResolvedValueOnce({
+        data: { detections: [], pagination: { total_items: 0 } }
+      })
+
+      const { deleteDetection, toggleSelection, selectedCount, isSelected } = useTableData()
+      toggleSelection(1)
+      toggleSelection(2)
+
+      await deleteDetection(1)
+
+      expect(isSelected(1)).toBe(false)
+      expect(isSelected(2)).toBe(true)
+      expect(selectedCount.value).toBe(1)
+    })
+
+    it('removeDeleted (delete from the detail modal) clears selection and refreshes', async () => {
+      mockApi.get.mockResolvedValueOnce({
+        data: { detections: [], pagination: { total_items: 0 } }
+      })
+
+      const { removeDeleted, toggleSelection, isSelected } = useTableData()
+      toggleSelection(7)
+
+      await removeDeleted(7)
+
+      expect(isSelected(7)).toBe(false)
+      expect(mockApi.get).toHaveBeenCalled()
     })
 
 	    it('handles 401 error', async () => {

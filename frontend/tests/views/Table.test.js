@@ -733,7 +733,10 @@ describe('Table.vue', () => {
       expect(trigger.exists()).toBe(true)
       await trigger.trigger('click')
 
-      const options = trigger.element.parentElement.querySelectorAll('li[role="option"]')
+      const menu = trigger.element.parentElement.querySelector('[role="listbox"]')
+      expect(menu.classList.contains('bottom-full')).toBe(true)
+      expect(menu.closest('.overflow-hidden')).toBeNull()
+      const options = menu.querySelectorAll('li[role="option"]')
       const labels = [...options].map(o => o.textContent.trim())
       expect(labels).toEqual(['25', '50', '100', '200'])
     })
@@ -786,6 +789,57 @@ describe('Table.vue', () => {
       expect(modal.exists()).toBe(true)
       expect(modal.attributes('data-name')).toBe('American Robin')
       expect(modal.attributes('data-id')).toBe('1')
+    })
+  })
+
+  describe('stars', () => {
+    const withDetections = (detections) => {
+      mockApi.get.mockImplementation((url) => {
+        if (url === '/detections') {
+          return Promise.resolve({
+            data: { detections, pagination: { total_items: detections.length, total_pages: 1 } }
+          })
+        }
+        return Promise.resolve({ data: [] })
+      })
+    }
+
+    it('shows a star on each row the owner payload marks', async () => {
+      withDetections([
+        { ...sampleDetections[0], starred: true },
+        { ...sampleDetections[1], starred: false }
+      ])
+      const wrapper = await mountTable()
+      const stars = wrapper.findAllComponents({ name: 'StarButton' })
+      // Rendered in both the phone cards and the desktop table
+      expect(stars).toHaveLength(4)
+      expect(stars.map(s => s.props('starred'))).toEqual([true, false, true, false])
+    })
+
+    it('shows no stars when the payload has no starred field', async () => {
+      withDetections(sampleDetections)
+      const wrapper = await mountTable()
+      expect(wrapper.findAll('button[aria-label="Star"], button[aria-label="Unstar"]')).toHaveLength(0)
+    })
+
+    it('the Starred filter fetches starred=1 and keeps it in the URL', async () => {
+      const wrapper = await mountTable()
+      await wrapper.find('button[title="Show only starred detections"]').trigger('click')
+      await flushPromises()
+
+      const detectionCalls = mockApi.get.mock.calls.filter(([url]) => url === '/detections')
+      expect(detectionCalls.at(-1)[1].params.starred).toBe(1)
+      expect(mockRouter.replace).toHaveBeenLastCalledWith({ query: { starred: 1 } })
+    })
+
+    it('restores the Starred filter from the URL', async () => {
+      mockRoute.query = { starred: '1' }
+      const wrapper = await mountTable()
+
+      const detectionCalls = mockApi.get.mock.calls.filter(([url]) => url === '/detections')
+      expect(detectionCalls[0][1].params.starred).toBe(1)
+      expect(wrapper.find('button[title="Show only starred detections"]').attributes('aria-pressed')).toBe('true')
+      expect(wrapper.text()).toContain('No starred detections')
     })
   })
 

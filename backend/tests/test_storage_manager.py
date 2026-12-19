@@ -198,6 +198,24 @@ class TestGetCleanupProtectedIds:
         assert len(protected) == 6  # 3 per legacy species, not 3 overall
 
 
+    def test_starred_detections_are_protected_without_limit(self, populated_db_for_cleanup):
+        """A star protects a recording outside every keep-N set."""
+        db = populated_db_for_cleanup
+        base, _ = db.get_cleanup_protected_ids(keep_per_species=60,
+                                               keep_recent_per_species=0)
+        with db.get_db_connection() as conn:
+            outside = [r['id'] for r in conn.execute("SELECT id FROM detections")
+                       if r['id'] not in base][:5]
+        assert len(outside) == 5
+        for detection_id in outside:
+            db.set_detection_starred(detection_id, True)
+
+        protected, total = db.get_cleanup_protected_ids(keep_per_species=60,
+                                                        keep_recent_per_species=0)
+        assert protected == base | set(outside)
+        assert total - len(protected) == 40 - 5
+
+
 class TestGetCleanupCandidatesBatch:
     """Candidate batches come from the live-media partial index: only rows
     that still own files, oldest first, keyset-resumable."""
@@ -744,6 +762,25 @@ class TestScheduledPolicies:
 
         assert results['retention']['files_deleted'] == 0
         assert old_file.exists()
+
+    def test_retention_keeps_a_starred_recording(self, test_db_manager, monkeypatch, tmp_path):
+        mo, audio_dir = self._media_env(monkeypatch, tmp_path)
+        from datetime import datetime
+        now = datetime(2026, 8, 15, 12, 0, 0)
+        starred_id, starred_file = self._row(
+            test_db_manager, mo, audio_dir, '2020-01-01T00:00:00')
+        _, plain_file = self._row(test_db_manager, mo, audio_dir, '2020-01-02T00:00:00')
+        test_db_manager.set_detection_starred(starred_id, True)
+
+        with patch('core.storage_manager._get_storage_config',
+                   return_value=self._config(retention_days=7)), \
+             patch('core.timezone_service.local_now', return_value=now):
+            from core.storage_manager import run_scheduled_policies
+            results = run_scheduled_policies(test_db_manager)
+
+        assert results['retention']['files_deleted'] == 1
+        assert starred_file.exists()
+        assert not plain_file.exists()
 
     def test_budget_frees_down_to_the_cap(self, test_db_manager, monkeypatch, tmp_path):
         mo, audio_dir = self._media_env(monkeypatch, tmp_path)

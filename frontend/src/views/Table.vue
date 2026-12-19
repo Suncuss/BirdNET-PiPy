@@ -79,6 +79,26 @@
           </AppCombobox>
         </div>
 
+        <!-- Starred filter (owner only; stars are never shown to visitors) -->
+        <button
+          v-if="isAuthenticated"
+          type="button"
+          class="w-full sm:w-auto h-10 px-4 inline-flex items-center justify-center gap-2 text-sm font-medium rounded-md border transition-colors"
+          :class="starredOnly
+            ? 'border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100'
+            : 'border-gray-300 bg-white text-gray-600 hover:bg-gray-50'"
+          :aria-pressed="starredOnly"
+          title="Show only starred detections"
+          @click="toggleStarredFilter"
+        >
+          <font-awesome-icon
+            :icon="['fas', 'star']"
+            class="h-3.5 w-3.5"
+            :class="starredOnly ? 'text-amber-400' : 'text-gray-300'"
+          />
+          Starred
+        </button>
+
         <!-- Clear Filters -->
         <button
           v-if="hasActiveFilters"
@@ -91,7 +111,7 @@
     </div>
 
     <!-- Content Area -->
-    <div class="bg-white rounded-lg shadow overflow-hidden">
+    <div class="bg-white rounded-lg shadow">
       <!-- Loading -->
       <div
         v-if="isLoading"
@@ -137,12 +157,16 @@
           />
         </svg>
         <h3 class="text-lg font-medium text-gray-700 mb-2">
-          {{ hasActiveFilters ? 'No matching detections' : 'No detections yet' }}
+          {{ starredOnly
+            ? 'No starred detections'
+            : hasActiveFilters ? 'No matching detections' : 'No detections yet' }}
         </h3>
         <p class="text-gray-500 text-center max-w-md">
-          {{ hasActiveFilters
-            ? 'Try adjusting your filters.'
-            : 'Bird detections will appear here once recording starts.'
+          {{ starredOnly
+            ? 'Star a detection to keep its recording; starred ones are listed here.'
+            : hasActiveFilters
+              ? 'Try adjusting your filters.'
+              : 'Bird detections will appear here once recording starts.'
           }}
         </p>
       </div>
@@ -150,7 +174,7 @@
       <!-- Data -->
       <template v-else>
         <!-- Sort Controls -->
-        <div class="flex items-center gap-2 px-4 py-3 bg-gray-50 border-b border-gray-200">
+        <div class="flex items-center gap-2 px-4 py-3 bg-gray-50 rounded-t-lg border-b border-gray-200">
           <button
             v-for="sort in SORT_OPTIONS"
             :key="sort.field"
@@ -243,12 +267,18 @@
                   </p>
                 </div>
                 <div class="flex flex-col items-end gap-2">
-                  <span
-                    class="text-sm font-bold"
-                    :class="confidenceColorClass(detection.confidence)"
-                  >
-                    {{ formatConfidence(detection.confidence) }}
-                  </span>
+                  <div class="flex items-center gap-2">
+                    <StarButton
+                      v-model:starred="detection.starred"
+                      :detection-id="detection.id"
+                    />
+                    <span
+                      class="text-sm font-bold"
+                      :class="confidenceColorClass(detection.confidence)"
+                    >
+                      {{ formatConfidence(detection.confidence) }}
+                    </span>
+                  </div>
                   <DetectionActions
                     :detection="detection"
                     :is-playing="currentPlayingId === detection.id"
@@ -279,6 +309,12 @@
                     class="h-4 w-4 rounded border-gray-300 text-green-600 focus:ring-green-500"
                     @change="toggleSelectAll"
                   >
+                </th>
+                <th
+                  v-if="isAuthenticated"
+                  class="w-10 pl-2 pr-0 py-3"
+                >
+                  <span class="sr-only">Starred</span>
                 </th>
                 <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
                   Date & Time
@@ -311,6 +347,15 @@
                     class="h-4 w-4 rounded border-gray-300 text-green-600 focus:ring-green-500"
                     @change="toggleSelection(detection.id)"
                   >
+                </td>
+                <td
+                  v-if="isAuthenticated"
+                  class="w-10 pl-2 pr-0 py-4"
+                >
+                  <StarButton
+                    v-model:starred="detection.starred"
+                    :detection-id="detection.id"
+                  />
                 </td>
                 <td class="px-6 py-4 whitespace-nowrap">
                   <div class="text-sm text-gray-900">
@@ -359,10 +404,11 @@
         </div>
 
         <!-- Pagination -->
-        <div class="flex items-center justify-between px-4 py-3 bg-gray-50 border-t border-gray-200">
+        <div class="flex items-center justify-between px-4 py-3 bg-gray-50 rounded-b-lg border-t border-gray-200">
           <AppListbox
             v-model="perPageModel"
             :options="perPageOptions"
+            open-upward
             size="sm"
             aria-label="Rows per page"
           />
@@ -458,6 +504,7 @@
       :is-visible="isDetailModalVisible"
       :name="detailDetection?.common_name"
       @close="isDetailModalVisible = false"
+      @deleted="removeDeleted($event.id)"
     />
 
     <!-- Delete Confirmation Modal -->
@@ -523,7 +570,7 @@
 	import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
 	import { useRoute, useRouter } from 'vue-router'
 	import { library } from '@fortawesome/fontawesome-svg-core'
-	import { faPlay, faPause, faCircleInfo, faTrashAlt } from '@fortawesome/free-solid-svg-icons'
+	import { faPlay, faPause, faCircleInfo, faTrashAlt, faStar } from '@fortawesome/free-solid-svg-icons'
 	
 	import api from '@/services/api'
 	import { getAudioUrl, getSpectrogramUrl } from '@/services/media'
@@ -536,6 +583,7 @@
 	import { normalizeHour } from '@/utils/inputHelpers'
 	import { formatConfidence, confidenceColorClass } from '@/utils/format'
 	import DetectionActions from '@/components/DetectionActions.vue'
+	import StarButton from '@/components/StarButton.vue'
 	import SpectrogramModal from '@/components/SpectrogramModal.vue'
 import DetectionModal from '@/components/DetectionModal.vue'
 import CloseIcon from '@/components/icons/CloseIcon.vue'
@@ -548,7 +596,7 @@ import Spinner from '@/components/Spinner.vue'
 import ScrollToTopButton from '@/components/ScrollToTopButton.vue'
 
 // --- Icons Setup ---
-library.add(faPlay, faPause, faCircleInfo, faTrashAlt)
+library.add(faPlay, faPause, faCircleInfo, faTrashAlt, faStar)
 
 	// --- Constants ---
 	const SORT_OPTIONS = [
@@ -571,6 +619,7 @@ const {
   endDate,
   selectedSpecies,
   selectedHour,
+  starredOnly,
   hasActiveFilters,
   sortField,
   sortOrder,
@@ -580,6 +629,7 @@ const {
   hasPrevPage,
   fetchDetections,
   deleteDetection,
+  removeDeleted,
   deleteSelected,
   toggleSelection,
   isSelected,
@@ -721,6 +771,10 @@ const applyFilters = () => {
   })
 }
 
+const toggleStarredFilter = () => {
+  setFilters({ starred: !starredOnly.value })
+}
+
 const handleClearFilters = () => {
   localStartDate.value = ''
   localEndDate.value = ''
@@ -814,7 +868,7 @@ const executeDelete = async () => {
 const isDateStr = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
 
 const seedStateFromQuery = () => {
-  const { date, start, end, hour, species, page, sort, order, per_page: perPageParam } = route.query
+  const { date, start, end, hour, species, page, sort, order, per_page: perPageParam, starred } = route.query
 
   // `date` is the single-day form (chart deep-links, and how a single-day filter
   // is written below); `start`/`end` carry an open-ended or multi-day range.
@@ -834,6 +888,8 @@ const seedStateFromQuery = () => {
 
   const trimmedSpecies = typeof species === 'string' ? species.trim() : ''
   if (trimmedSpecies) selectedSpecies.value = trimmedSpecies
+
+  if (starred === '1') starredOnly.value = true
 
   const p = Number.parseInt(page, 10)
   if (Number.isInteger(p) && p > 1) currentPage.value = p
@@ -862,6 +918,7 @@ const buildTableQuery = () => {
   }
   if (selectedHour.value !== null) query.hour = selectedHour.value
   if (selectedSpecies.value) query.species = selectedSpecies.value
+  if (starredOnly.value) query.starred = 1
   if (currentPage.value > 1) query.page = currentPage.value
   if (sortField.value !== 'timestamp' || sortOrder.value !== 'desc') {
     query.sort = sortField.value
@@ -890,7 +947,7 @@ const syncQueryToRoute = () => {
 }
 
 watch(
-  [startDate, endDate, selectedHour, selectedSpecies, currentPage, sortField, sortOrder, perPage],
+  [startDate, endDate, selectedHour, selectedSpecies, starredOnly, currentPage, sortField, sortOrder, perPage],
   syncQueryToRoute
 )
 

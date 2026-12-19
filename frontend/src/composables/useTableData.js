@@ -45,6 +45,8 @@ export function useTableData() {
   // Hour-of-day filter (0-23), or null for "any hour". 0 is a valid value,
   // so every check below uses `!== null` rather than a truthy test.
   const selectedHour = ref(null)
+  // Owner-only "Starred" filter. The server ignores it for anonymous callers.
+  const starredOnly = ref(false)
 
   // Sorting state
   const sortField = ref('timestamp')
@@ -60,7 +62,7 @@ export function useTableData() {
   // Computed for active filters
   const hasActiveFilters = computed(() =>
     !!(startDate.value || endDate.value || selectedSpecies.value) ||
-    selectedHour.value !== null
+    selectedHour.value !== null || starredOnly.value
   )
 
   // Computed for selection
@@ -97,6 +99,7 @@ export function useTableData() {
         if (endDate.value) params.end_date = endDate.value
         if (selectedSpecies.value) params.species = selectedSpecies.value
         if (selectedHour.value !== null) params.hour = selectedHour.value
+        if (starredOnly.value) params.starred = 1
 
         logger.info('Fetching detections', params)
 
@@ -162,8 +165,7 @@ export function useTableData() {
           species: response.data.species
         })
 
-        // Refresh the current page
-        await fetchDetections()
+        await removeDeleted(id)
         return true
       }
       return false
@@ -175,6 +177,21 @@ export function useTableData() {
         : deleteErrorMessage(err)
       return false
     }
+  }
+
+  /**
+   * Reflect a detection deleted elsewhere (row action or the detail modal):
+   * drop it from the selection so "Delete Selected" doesn't count a dead id,
+   * then refresh the current page.
+   * @param {number} id - Detection ID
+   */
+  async function removeDeleted(id) {
+    if (selectedIds.value.has(id)) {
+      const newSet = new Set(selectedIds.value)
+      newSet.delete(id)
+      selectedIds.value = newSet
+    }
+    await fetchDetections()
   }
 
   /**
@@ -325,12 +342,14 @@ export function useTableData() {
    * @param {string} [filters.endDate] - End date (YYYY-MM-DD)
    * @param {string} [filters.species] - Species common name
    * @param {number|string|null} [filters.hour] - Hour of day 0-23, or null/'' to clear
+   * @param {boolean} [filters.starred] - Only starred detections
    */
   function setFilters(filters) {
     if (filters.startDate !== undefined) startDate.value = filters.startDate || null
     if (filters.endDate !== undefined) endDate.value = filters.endDate || null
     if (filters.species !== undefined) selectedSpecies.value = filters.species || null
     if (filters.hour !== undefined) selectedHour.value = normalizeHour(filters.hour)
+    if (filters.starred !== undefined) starredOnly.value = !!filters.starred
 
     // Reset to page 1 when filters change
     currentPage.value = 1
@@ -345,6 +364,7 @@ export function useTableData() {
     endDate.value = null
     selectedSpecies.value = null
     selectedHour.value = null
+    starredOnly.value = false
     currentPage.value = 1
     fetchDetections()
   }
@@ -408,6 +428,7 @@ export function useTableData() {
     endDate,
     selectedSpecies,
     selectedHour,
+    starredOnly,
     hasActiveFilters,
 
     // Sorting
@@ -426,6 +447,7 @@ export function useTableData() {
     // Methods
     fetchDetections,
     deleteDetection,
+    removeDeleted,
     deleteSelected,
     toggleSelection,
     isSelected,

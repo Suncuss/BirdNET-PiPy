@@ -28,7 +28,7 @@ vi.mock('chart.js/auto', () => {
 // useBirdCharts calls useRouter() so it can deep-link heatmap-cell clicks
 // to the filtered Table view. The router push is asserted in the heatmap
 // onClick tests below.
-const mockRouter = vi.hoisted(() => ({ push: vi.fn() }))
+const mockRouter = vi.hoisted(() => ({ push: vi.fn(), resolve: vi.fn() }))
 vi.mock('vue-router', () => ({
   useRouter: () => mockRouter
 }))
@@ -213,7 +213,7 @@ describe('useBirdCharts', () => {
       await charts.createHourlyActivityHeatmap(canvasRef, mockData)
 
       const chartCall = Chart.mock.calls[0][1]
-      expect(chartCall.plugins).toHaveLength(3)
+      expect(chartCall.plugins).toHaveLength(4)
       expect(chartCall.plugins[0].id).toBe('customGrid')
       expect(chartCall.plugins[1].id).toBe('matrixLabels')
       expect(chartCall.plugins[2].id).toBe('timeLayoutEmitter')
@@ -330,6 +330,39 @@ describe('useBirdCharts', () => {
         name: 'Table',
         query: { hour: 14, date: '2024-01-15', species: 'American Robin' }
       })
+    })
+
+    it.each(['metaKey', 'ctrlKey', 'middle'])('opens filtered detections in a new tab with %s', async (key) => {
+      const open = vi.spyOn(window, 'open').mockReturnValue(null)
+      const href = '/station/table?hour=0&date=2024-01-15&species=American+Robin'
+      mockRouter.resolve.mockReturnValue({ href })
+      await charts.createHourlyActivityHeatmap(mockCanvas, mockData, { date: '2024-01-15' })
+      const { options, plugins } = Chart.mock.calls[0][1]
+      const chart = {
+        getElementsAtEventForMode: () => [{ index: 0 }],
+        data: { datasets: [{ data: [{ v: 1, hour: 0, commonName: 'American Robin' }] }] }
+      }
+      if (key === 'middle') {
+        Chart.getChart.mockReturnValueOnce(chart).mockReturnValueOnce(chart)
+        const plugin = plugins.find(p => p.id === 'heatmapMiddleClick')
+        plugin.afterInit()
+        const down = new MouseEvent('mousedown', { button: 1, cancelable: true })
+        mockCanvas.dispatchEvent(down)
+        expect(down.defaultPrevented).toBe(true)
+        expect(open).not.toHaveBeenCalled()
+        mockCanvas.dispatchEvent(new MouseEvent('auxclick', { button: 1 }))
+        plugin.beforeDestroy()
+        mockCanvas.dispatchEvent(new MouseEvent('auxclick', { button: 1 }))
+      } else {
+        options.onClick({ native: { [key]: true } }, [], chart)
+      }
+      expect(mockRouter.resolve).toHaveBeenCalledWith({
+        name: 'Table',
+        query: { hour: 0, date: '2024-01-15', species: 'American Robin' }
+      })
+      expect(open).toHaveBeenCalledTimes(1)
+      expect(open).toHaveBeenCalledWith(href, '_blank', 'noopener')
+      expect(mockRouter.push).not.toHaveBeenCalled()
     })
 
     it('onClick ignores an empty cell (v <= 0)', async () => {

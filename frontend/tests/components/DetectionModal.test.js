@@ -64,6 +64,16 @@ describe('DetectionModal', () => {
     expect(wrapper.emitted('close')).toBeTruthy()
   })
 
+  it('passes a delete up to its host and closes itself', async () => {
+    const wrapper = mountModal()
+    const detection = { id: 1, common_name: 'American Robin' }
+    wrapper.findComponent({ name: 'DetectionPlayer' }).vm.$emit('deleted', detection)
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.emitted('deleted')[0][0]).toEqual(detection)
+    expect(wrapper.emitted('close')).toBeTruthy()
+  })
+
   it('renders nothing while hidden', () => {
     const wrapper = mountModal({ isVisible: false })
 

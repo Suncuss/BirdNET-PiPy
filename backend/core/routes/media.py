@@ -133,7 +133,7 @@ RECORDINGS_PUBLIC_MAX = 30
 
 
 def _fetch_recordings_page(db_manager, common, sort, limit, sci, since,
-                           fetch_limit):
+                           fetch_limit, with_stars=False):
     """Gate + query as ONE db-executor job — a second _run_db would take a
     second FIFO turn behind whatever heavy job is queued. This is also the
     single place the require_media pairing is made: passing True while the
@@ -151,7 +151,8 @@ def _fetch_recordings_page(db_manager, common, sort, limit, sci, since,
     exact = resolution_complete(db_manager)
     rows = db_manager.get_bird_recordings(
         common, sort, limit if exact else fetch_limit,
-        scientific_name=sci, since=since, require_media=exact)
+        scientific_name=sci, since=since, require_media=exact,
+        with_stars=with_stars)
     return exact, rows
 
 
@@ -162,14 +163,18 @@ def get_bird_recordings(species_name):
     """Get recordings for a species with sorting options.
 
     Query params:
-    - sort: 'recent' (default, timestamp DESC) or 'best' (confidence DESC)
+    - sort: 'recent' (default, timestamp DESC), 'best' (confidence DESC) or
+      'starred' (owner only: starred recordings, newest first)
     - limit: optional max number of records (omit for all)
     """
     sort = request.args.get('sort', 'recent')
     requested_limit = request.args.get('limit', type=int)  # None if not provided
+    is_owner = get_request_tier() == 'owner'
 
-    # Validate sort parameter
-    if sort not in ['recent', 'best']:
+    # Validate sort parameter. Stars are owner-only, so anonymous callers
+    # get the same error as for any unknown sort.
+    allowed_sorts = {'recent', 'best'} | ({'starred'} if is_owner else set())
+    if sort not in allowed_sorts:
         return jsonify({"error": "Sort must be 'recent' or 'best'"}), 400
 
     # Always bound the query. An omitted or oversized limit must never become an
@@ -185,7 +190,7 @@ def get_bird_recordings(species_name):
     # public view working while denying a scripted per-species history dump and
     # old all-time 'best' clips.
     since = None
-    if get_request_tier() == 'public':
+    if not is_owner:
         limit = min(limit, RECORDINGS_PUBLIC_MAX)
         since = _public_window_cutoff()
 
@@ -194,7 +199,7 @@ def get_bird_recordings(species_name):
 
     exact, fetched = _run_db(
         _fetch_recordings_page, infra.db_manager, common, sort, limit,
-        sci, since, limit + RECORDINGS_MEDIA_OVERFETCH)
+        sci, since, limit + RECORDINGS_MEDIA_OVERFETCH, is_owner)
     # Ownership decides candidacy — on the exact branch the query fills the
     # page with playable rows and ranks 'best' over what still exists. The
     # stat filter on the final page is drift insurance on top: a crash
@@ -263,7 +268,10 @@ def get_bird_recording(species_name, recording_id):
     # after a taxonomy split), otherwise by the legacy common_name.
     sci, common = _resolve_species_filter(species_name)
 
-    detection = _run_db(infra.db_manager.get_detection_by_id, recording_id)
+    # Stars ride the same DB job, owner payloads only. A share-link viewer on
+    # an auth-off station counts as owner here; the client hides the control.
+    detection = _run_db(infra.db_manager.get_detection_by_id, recording_id,
+                        with_stars=get_request_tier() == 'owner')
     if detection is None:
         return jsonify({"error": "Recording not found"}), 404
 

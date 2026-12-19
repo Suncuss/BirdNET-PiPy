@@ -39,7 +39,8 @@
       :id="listId"
       ref="menuRef"
       role="listbox"
-      class="absolute z-20 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-60 overflow-y-auto"
+      class="absolute z-20 w-full bg-white border border-gray-200 rounded-lg shadow-lg max-h-60 overflow-y-auto"
+      :class="openUpward ? 'bottom-full mb-1' : 'top-full mt-1'"
     >
       <li
         v-for="(option, index) in options"
@@ -97,6 +98,7 @@ const props = defineProps({
     default: 'md',
     validator: (v) => ['sm', 'md'].includes(v)
   },
+  openUpward: Boolean,
   fluid: {
     type: Boolean,
     default: false

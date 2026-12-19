@@ -6,6 +6,7 @@ import { mount, flushPromises, RouterLinkStub, enableAutoUnmount } from '@vue/te
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import BirdDetails from '@/views/BirdDetails.vue'
 import { useTimeFormat } from '@/composables/useTimeFormat'
+import { useAuth } from '@/composables/useAuth'
 import { deferred } from '../helpers/deferred'
 
 enableAutoUnmount(afterEach)
@@ -282,10 +283,38 @@ describe('BirdDetails Recordings Section', () => {
     const pillContainer = wrapper.find('.bg-gray-100.rounded-full')
     expect(pillContainer.exists()).toBe(true)
 
+    // Auth is off by default here, so this is the owner: Starred is offered
     const pillButtons = pillContainer.findAll('button')
-    expect(pillButtons.length).toBe(2)
+    expect(pillButtons.length).toBe(3)
     expect(pillButtons[0].text()).toContain('Recent')
     expect(pillButtons[1].text()).toContain('Best')
+    expect(pillButtons[2].text()).toContain('Starred')
+  })
+
+  it('offers no Starred view to a signed-out visitor', async () => {
+    const { authStatus } = useAuth()
+    const saved = { ...authStatus.value }
+    authStatus.value = { ...saved, authEnabled: true, authenticated: false }
+    try {
+      const wrapper = mountComponent()
+      await flushPromises()
+      const labels = wrapper.find('.bg-gray-100.rounded-full').findAll('button').map(b => b.text())
+      expect(labels.some(t => t.includes('Starred'))).toBe(false)
+    } finally {
+      authStatus.value = saved
+    }
+  })
+
+  it('fetches the starred recordings when Starred is picked', async () => {
+    const wrapper = mountComponent()
+    await flushPromises()
+    const starredButton = wrapper.find('.bg-gray-100.rounded-full').findAll('button')
+      .find(b => b.text().includes('Starred'))
+    await starredButton.trigger('click')
+    await flushPromises()
+
+    const recordingCalls = mockApi.get.mock.calls.filter(([url]) => url.includes('/recordings'))
+    expect(recordingCalls.at(-1)[1]).toEqual({ params: { sort: 'starred', limit: 16 } })
   })
 
   it('shows empty state when no recordings', async () => {

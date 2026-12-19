@@ -212,6 +212,12 @@ def recording_has_media(recording, audio_dir, spectrogram_dir):
     )
 
 
+def truthy_query_arg(name):
+    """Whether query parameter ``name`` is set to a true-ish value
+    ('1', 'true' or 'yes', any case). Absent means False."""
+    return request.args.get(name, '').lower() in ('1', 'true', 'yes')
+
+
 def validate_limit_param(default=10, min_val=1, max_val=100):
     """
     Decorator to validate and constrain 'limit' parameter

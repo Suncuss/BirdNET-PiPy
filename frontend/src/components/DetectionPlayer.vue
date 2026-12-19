@@ -161,38 +161,78 @@
             {{ clock(currentTime) }} <span class="text-gray-400">/ {{ clock(duration) }}</span>
           </span>
         </div>
-        <div class="flex items-center gap-2">
+        <!-- Quiet icon buttons; state shows as colour (amber star, green
+             check once a link is copied, red on failure) plus the tooltip. -->
+        <div class="flex items-center gap-1 sm:gap-1.5">
+          <!-- Owner-only: canCurate here, and StarButton hides itself when the
+               payload has no `starred` (non-owner payloads). -->
+          <StarButton
+            v-if="canCurate"
+            v-model:starred="recording.starred"
+            :detection-id="recording.id"
+            class="rounded-md h-8 w-8 sm:h-9 sm:w-9 hover:bg-gray-100"
+            icon-class="h-4 w-4"
+            idle-class="text-gray-500 hover:text-amber-500"
+          />
           <button
             type="button"
-            class="inline-flex items-center gap-1.5 border rounded-md px-2.5 sm:px-3 h-8 sm:h-9 text-[13px] font-medium transition-colors"
+            class="inline-flex items-center justify-center rounded-md h-8 w-8 sm:h-9 sm:w-9 transition-colors"
             :class="copied
-              ? 'border-green-600 text-green-700 bg-green-50'
+              ? 'text-green-700 bg-green-50'
               : shareFailed
-                ? 'border-red-500 text-red-600 bg-red-50'
-                : 'border-gray-200 bg-white text-gray-700 hover:border-green-600 hover:text-green-600'"
-            :title="copied ? 'Link copied' : shareFailed ? 'Couldn’t create share link — try again' : 'Copy share link'"
+                ? 'text-red-600 bg-red-50'
+                : 'text-gray-500 hover:text-green-600 hover:bg-gray-100'"
+            :title="shareTitle"
+            :aria-label="shareTitle"
             @click="share"
           >
             <font-awesome-icon
               :icon="copied ? ['fas', 'check'] : ['fas', 'arrow-up-from-bracket']"
-              class="h-3.5 w-3.5"
+              class="h-4 w-4"
             />
-            <span class="hidden sm:inline">{{ copied ? 'Copied' : shareFailed ? 'Failed' : 'Share' }}</span>
           </button>
           <a
             :href="audioUrl"
             :download="downloadName"
-            class="inline-flex items-center gap-1.5 border border-gray-200 bg-white rounded-md px-2.5 sm:px-3 h-8 sm:h-9 text-[13px] font-medium text-gray-700 hover:border-green-600 hover:text-green-600 transition-colors"
+            class="inline-flex items-center justify-center rounded-md h-8 w-8 sm:h-9 sm:w-9 text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-colors"
             title="Download original audio"
+            aria-label="Download original audio"
           >
             <font-awesome-icon
               :icon="['fas', 'download']"
-              class="h-3.5 w-3.5"
+              class="h-4 w-4"
             />
-            <span class="hidden sm:inline">Download</span>
           </a>
+          <!-- Owner-only (see canCurate). -->
+          <button
+            v-if="canCurate"
+            type="button"
+            class="inline-flex items-center justify-center rounded-md h-8 w-8 sm:h-9 sm:w-9 transition-colors disabled:opacity-50"
+            :class="deleteFailed
+              ? 'text-red-600 bg-red-50'
+              : 'text-gray-500 hover:text-red-600 hover:bg-red-50'"
+            :title="deleteFailed ? 'Couldn’t delete this detection — try again' : 'Delete detection'"
+            :aria-label="deleteFailed ? 'Couldn’t delete this detection — try again' : 'Delete detection'"
+            :disabled="deleting"
+            @click="showDeleteConfirm = true"
+          >
+            <font-awesome-icon
+              :icon="['fas', 'trash-alt']"
+              class="h-4 w-4"
+            />
+          </button>
         </div>
       </div>
+      <Teleport to="body">
+        <ConfirmModal
+          v-if="showDeleteConfirm"
+          title="Delete Detection"
+          :message="`Delete this ${displayName} detection from ${formattedTimestamp}? This cannot be undone.`"
+          confirm-label="Delete"
+          @confirm="deleteRecording"
+          @cancel="showDeleteConfirm = false"
+        />
+      </Teleport>
 
       <!-- Filter controls (live, non-destructive) -->
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 mt-4 px-5 py-3 sm:px-[22px] bg-gray-50 rounded-xl">
@@ -316,10 +356,10 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { library } from '@fortawesome/fontawesome-svg-core'
-import { faPlay, faPause, faDownload, faArrowUpFromBracket, faArrowUpRightFromSquare, faCheck } from '@fortawesome/free-solid-svg-icons'
+import { faPlay, faPause, faDownload, faArrowUpFromBracket, faArrowUpRightFromSquare, faCheck, faTrashAlt } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 
-import api from '@/services/api'
+import api, { SLOW_QUERY_TIMEOUT } from '@/services/api'
 import { useAuth } from '@/composables/useAuth'
 import { getAudioUrl } from '@/services/media'
 import { useTimeFormat } from '@/composables/useTimeFormat'
@@ -340,8 +380,10 @@ import { declarePlaybackAudioSession } from '@/utils/audioSession'
 import { recordingShareUrl } from '@/utils/detectionLinks'
 import Spinner from '@/components/Spinner.vue'
 import RangeSlider from '@/components/RangeSlider.vue'
+import ConfirmModal from '@/components/ConfirmModal.vue'
+import StarButton from '@/components/StarButton.vue'
 
-library.add(faPlay, faPause, faDownload, faArrowUpFromBracket, faArrowUpRightFromSquare, faCheck)
+library.add(faPlay, faPause, faDownload, faArrowUpFromBracket, faArrowUpRightFromSquare, faCheck, faTrashAlt)
 
 // Identifies the recording to load. Shared by the standalone detail page and the
 // in-table modal, so it takes the species/id as props rather than reading the route.
@@ -361,6 +403,7 @@ const props = defineProps({
     default: ''
   }
 })
+const emit = defineEmits(['deleted'])
 
 const { formatTime } = useTimeFormat()
 const {
@@ -414,7 +457,7 @@ const downloadName = computed(() => recording.value?.audio_filename || 'recordin
 
 // --- Share: copy a link to this detection. common_name is the untranslated
 // English key the share route needs (display_common_name is the localized label).
-const { isAuthenticated } = useAuth()
+const { isAuthenticated, authStatus } = useAuth()
 const { copied, copy } = useCopyFeedback()
 const shareFailed = ref(false)
 
@@ -438,6 +481,47 @@ const share = async () => {
   } catch {
     // Don't fake success with a dead link — surface the failure.
     shareFailed.value = true
+  }
+}
+
+// --- Delete (owner only). The player doesn't know where it's hosted, so it
+// just reports `deleted` and each host decides what to do: the modal closes and
+// its page refreshes; the standalone page navigates away.
+// Curation controls (Delete, Star) are for the station owner, never for someone
+// who received a shared link. With auth on, being logged in proves ownership
+// even with a token in the URL: on a private station, notification links carry
+// one, and that's how the owner usually arrives. With auth off there's no
+// login (isAuthenticated is always true), so the token is the only sign of a
+// recipient. Visibility only: the server enforces permissions itself.
+const shareTitle = computed(() => {
+  if (copied.value) return 'Link copied'
+  return shareFailed.value ? 'Couldn’t create share link — try again' : 'Copy share link'
+})
+
+const canCurate = computed(() =>
+  isAuthenticated.value && (!props.shareToken || authStatus.value.authEnabled)
+)
+const showDeleteConfirm = ref(false)
+const deleting = ref(false)
+const deleteFailed = ref(false)
+
+const deleteRecording = async () => {
+  showDeleteConfirm.value = false
+  const id = recording.value?.id
+  if (id == null || deleting.value) return
+  deleting.value = true
+  deleteFailed.value = false
+  try {
+    // Slow budget for the same reason as the table's delete: a client-side abort
+    // during the post-restart SQLite busy window would report a false failure.
+    await api.delete(`/detections/${id}`, { timeout: SLOW_QUERY_TIMEOUT })
+    emit('deleted', recording.value)
+  } catch (err) {
+    // 404 means it's already gone (e.g. a retry after a slow delete landed).
+    if (err.response?.status === 404) emit('deleted', recording.value)
+    else deleteFailed.value = true
+  } finally {
+    deleting.value = false
   }
 }
 

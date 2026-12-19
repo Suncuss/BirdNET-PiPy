@@ -125,6 +125,26 @@ CREATE TABLE IF NOT EXISTS hour_day (
     count INTEGER NOT NULL,
     PRIMARY KEY (date, hour)
 ) WITHOUT ROWID;
+
+-- Starred ("keep this") detections. A side table rather than a column so it
+-- stays tiny: the Starred filter, the species page's starred list and the
+-- cleanup protection read it directly, never scanning detections, and a
+-- column's partial index would need an O(rows) build on existing databases.
+-- Created here (IF NOT EXISTS, every startup) so no migration step: older
+-- code simply ignores it.
+CREATE TABLE IF NOT EXISTS starred_detections (
+    detection_id INTEGER PRIMARY KEY,
+    starred_at   TEXT NOT NULL
+);
+-- A star dies with its detection, enforced by the database rather than by
+-- each delete path, so it also holds for code that predates stars (after a
+-- downgrade) and for any future delete path. A trigger, not a foreign key:
+-- foreign_keys is off on our connections.
+CREATE TRIGGER IF NOT EXISTS trg_detections_unstar
+AFTER DELETE ON detections
+BEGIN
+    DELETE FROM starred_detections WHERE detection_id = OLD.id;
+END;
 '''
 
 # Partial indexes over only the rows that still own files — the ONE list

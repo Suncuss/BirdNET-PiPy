@@ -8,6 +8,7 @@
         :id="route.params.id"
         :name="route.params.name"
         :share-token="route.query.s || ''"
+        @deleted="onDeleted"
       >
         <template #not-found-action>
           <router-link
@@ -23,8 +24,15 @@
 </template>
 
 <script setup>
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import DetectionPlayer from '@/components/DetectionPlayer.vue'
 
 const route = useRoute()
+const router = useRouter()
+
+// The page's detection is gone: replace (not push) so Back doesn't return to a
+// dead permalink, and land on the species page it came from.
+const onDeleted = () => {
+  router.replace({ name: 'BirdDetails', params: { name: route.params.name } })
+}
 </script>

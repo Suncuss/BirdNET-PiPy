@@ -224,10 +224,15 @@ describe('Charts', () => {
       // Reset the mock to check for new calls
       state.fetchTrendsData.mockClear()
 
-      wrapper.vm.trendsTimeRange = '7'
-      await wrapper.vm.onTrendsTimeRangeChange()
+      const trigger = wrapper.get('button[aria-label="Time range"]')
+      await trigger.trigger('click')
+      const options = trigger.element.parentElement.querySelectorAll('[role="option"]')
+      const twoWeeks = [...options].find(option => option.textContent.trim() === 'Two Weeks')
+      twoWeeks.click()
       await flushPromises()
 
+      expect(wrapper.vm.trendsTimeRange).toBe('14')
+      expect(trigger.text()).toBe('Two Weeks')
       expect(state.fetchTrendsData).toHaveBeenCalled()
     })
 
@@ -431,6 +436,44 @@ describe('Charts', () => {
       mql.dispatch(false)
       await flushPromises()
       expect(regionRows(wrapper)).toContain('--rows: 10')
+    })
+
+    describe('remembers the chosen limit', () => {
+      afterEach(() => localStorage.clear())
+
+      const pick = async (wrapper, label) => {
+        await wrapper.findAll('button').find(b => b.text() === label).trigger('click')
+        await flushPromises()
+      }
+
+      it('reopens on the limit picked last time', async () => {
+        stubViewportTier(false)
+        const first = await mountWithSpecies(40)
+        await pick(first, 'All')
+        expect(regionRows(first)).toContain('--rows: 40')
+        first.unmount()
+
+        const second = await mountWithSpecies(40)
+        expect(regionRows(second)).toContain('--rows: 40')
+      })
+
+      it("falls back to the tier's default when it doesn't offer the remembered limit, and restores it when it does", async () => {
+        localStorage.setItem('birdnet_charts_species_limit', '20')
+        const mql = stubViewportTier(true)
+        const wrapper = await mountWithSpecies(40)
+        expect(regionRows(wrapper)).toContain('--rows: 15')
+
+        mql.dispatch(false)
+        await flushPromises()
+        expect(regionRows(wrapper)).toContain('--rows: 20')
+      })
+
+      it('ignores a stored value that is not a valid limit', async () => {
+        localStorage.setItem('birdnet_charts_species_limit', 'banana')
+        stubViewportTier(false)
+        const wrapper = await mountWithSpecies(40)
+        expect(regionRows(wrapper)).toContain('--rows: 10')
+      })
     })
 
     it('keeps one chart region across the data and empty states, releasing the charts', async () => {

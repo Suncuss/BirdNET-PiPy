@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- Added stars for detections. Star a detection from its detail view or the Table to keep its recording from being removed by storage cleanup. A Starred filter on the Table and a Starred view on species pages list them, and data exports gain a `starred` column at the end. Stars are visible only to the station owner.
+- Changed the Charts page to remember how many species the Activity Overview shows (for example "All"), so it no longer resets each time you return to the page.
+- Added a Delete button to the detection detail view (the pop-up from the Table and Dashboard, and the standalone detection page), shown only to the station owner, including when opened from a notification link, and never to people you share a link with.
+- Added Command-click, Ctrl-click and middle-click on activity heatmap cells to open filtered detections in a new tab from Charts or Dashboard.
+- Fixed the Table page cutting off the rows-per-page menu and kept “Two Weeks” on one line in the Charts time range menu.
+- Changed the web server to nginx 1.30.7, which fixes this month's nginx security advisories. The station runs HTTP/1.1 only, so the HTTP/2 flaws in that release could not be reached.
+- Fixed `install.sh --user NAME` failing when run as root without sudo: git refused to read the user-owned checkout, so the install stopped before pulling images.
+
 ## [0.8.13] - 2026-11-19
 
 - Added `scripts/data-drive.sh` to move the station's data (database, settings and recordings) onto an external USB drive or SSD and back. If the drive is missing or disconnects, the station stops instead of recording to the SD card, and starts again once the drive is back. See docs/EXTERNAL_DRIVE.md.

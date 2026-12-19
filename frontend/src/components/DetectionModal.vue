@@ -42,6 +42,7 @@
                 :id="id"
                 :key="`${name}-${id}`"
                 :name="name"
+                @deleted="onDeleted"
               />
             </div>
           </div>
@@ -72,7 +73,14 @@ const props = defineProps({
     default: null
   }
 })
-const emit = defineEmits(['close'])
+const emit = defineEmits(['close', 'deleted'])
+
+// The host refreshes its list on `deleted`; the modal closes itself since the
+// detection it shows no longer exists.
+const onDeleted = (detection) => {
+  emit('deleted', detection)
+  emit('close')
+}
 
 const { requestDismiss } = useModalDismiss(
   () => props.isVisible,

@@ -426,6 +426,7 @@
       :is-visible="isDetailModalVisible"
       :name="detailObservation?.common_name"
       @close="isDetailModalVisible = false"
+      @deleted="refreshDashboardData"
     />
   </div>
 </template>
@@ -1172,6 +1173,7 @@ export default {
         };
 
         return {
+            refreshDashboardData,
             locationConfigured,
             authGated,
             latestObservationData,

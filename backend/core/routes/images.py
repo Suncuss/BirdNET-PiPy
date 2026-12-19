@@ -9,7 +9,7 @@ from flask import jsonify, request, send_from_directory
 
 from config.settings import CUSTOM_BIRD_IMAGES_DIR
 from core.api_infra import api
-from core.api_utils import handle_api_errors
+from core.api_utils import handle_api_errors, truthy_query_arg
 from core.auth import require_auth, require_scope
 from core.bird_image_service import (
     ALLOWED_IMAGE_EXTENSIONS,
@@ -71,7 +71,7 @@ def get_wikimedia_image():
     # when one exists and ignores the Wikimedia metadata, so skip the upstream
     # lookup for custom-upload species (a sidecar would have returned above).
     # BirdDetails omits the flag because it still wants the revert-fallback data.
-    display_only = request.args.get('for_display_only', '').lower() in ('1', 'true', 'yes')
+    display_only = truthy_query_arg('for_display_only')
     if display_only and has_custom:
         return jsonify({'hasCustomImage': True}), 200
 

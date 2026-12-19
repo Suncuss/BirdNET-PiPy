@@ -12,10 +12,16 @@ import api from '@/services/api'
 import { copyText } from '@/utils/clipboard'
 
 // Controllable auth state for the share branches (owner vs anonymous).
-const { authState } = vi.hoisted(() => ({ authState: { value: true } }))
+// authStatus.authEnabled distinguishes a logged-in owner (auth on) from an
+// auth-off station, where isAuthenticated is always true.
+const { authState, authStatus } = vi.hoisted(() => ({
+  authState: { value: true },
+  authStatus: { value: { authEnabled: false } }
+}))
 
 vi.mock('@/services/api', () => ({
-  default: { get: vi.fn(), post: vi.fn() }
+  default: { get: vi.fn(), post: vi.fn(), delete: vi.fn(), put: vi.fn() },
+  SLOW_QUERY_TIMEOUT: 45000
 }))
 
 vi.mock('@/utils/clipboard', () => ({
@@ -23,7 +29,7 @@ vi.mock('@/utils/clipboard', () => ({
 }))
 
 vi.mock('@/composables/useAuth', () => ({
-  useAuth: () => ({ isAuthenticated: authState })
+  useAuth: () => ({ isAuthenticated: authState, authStatus })
 }))
 
 const recording = {
@@ -43,7 +49,8 @@ const mountPlayer = (props = {}) =>
   mount(DetectionPlayer, {
     props: { name: 'American Robin', id: 42, ...props },
     global: {
-      stubs: { 'font-awesome-icon': true, 'router-link': RouterLinkStub, Spinner: true }
+      // Teleport renders inline so the delete confirm can be queried from the wrapper.
+      stubs: { 'font-awesome-icon': true, 'router-link': RouterLinkStub, Spinner: true, Teleport: true }
     }
   })
 
@@ -93,7 +100,7 @@ describe('DetectionPlayer share button', () => {
 
     expect(copyText).not.toHaveBeenCalled()
     expect(wrapper.find('button[title="Link copied"]').exists()).toBe(false)
-    expect(wrapper.text()).toContain('Failed')
+    expect(wrapper.find('button[title="Couldn’t create share link — try again"]').exists()).toBe(true)
   })
 
   it('anonymous in-table modal (no token): copies a detection permalink, not the page URL, and does not mint', async () => {
@@ -202,5 +209,165 @@ describe('DetectionPlayer header links', () => {
     for (const link of [commonLink, sciLink]) {
       expect(link.props('to')).toEqual({ name: 'BirdDetails', params: { name: 'American Robin' } })
     }
+  })
+})
+
+describe('DetectionPlayer delete button', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    authState.value = true
+    authStatus.value = { authEnabled: false }
+    api.get.mockImplementation((url) =>
+      url.includes('/recording/')
+        ? Promise.resolve({ data: recording })
+        : Promise.resolve({ data: {} })
+    )
+    api.delete.mockResolvedValue({ data: { status: 'deleted', id: 42 } })
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('no audio in tests')))
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  const deleteButton = (wrapper) => wrapper.find('button[title="Delete detection"]')
+
+  const confirmDelete = async (wrapper) => {
+    await deleteButton(wrapper).trigger('click')
+    const confirm = wrapper.findComponent({ name: 'ConfirmModal' })
+    expect(confirm.exists()).toBe(true)
+    confirm.vm.$emit('confirm')
+    await flushPromises()
+  }
+
+  it('is hidden from anonymous viewers, with or without a share token', async () => {
+    authStatus.value = { authEnabled: true }
+    authState.value = false
+    const tokenized = mountPlayer({ shareToken: 'tok-xyz' })
+    await flushPromises()
+    expect(deleteButton(tokenized).exists()).toBe(false)
+
+    const wrapper = mountPlayer()
+    await flushPromises()
+    expect(deleteButton(wrapper).exists()).toBe(false)
+  })
+
+  it('is shown on an auth-off station without a share token', async () => {
+    const wrapper = mountPlayer()
+    await flushPromises()
+    expect(deleteButton(wrapper).exists()).toBe(true)
+  })
+
+  it('is hidden from a share-link recipient on an auth-off station', async () => {
+    const wrapper = mountPlayer({ shareToken: 'tok-xyz' })
+    await flushPromises()
+    expect(deleteButton(wrapper).exists()).toBe(false)
+  })
+
+  it('is shown to the logged-in owner arriving through a tokenized (notification) link', async () => {
+    authStatus.value = { authEnabled: true }
+    const wrapper = mountPlayer({ shareToken: 'tok-xyz' })
+    await flushPromises()
+    expect(deleteButton(wrapper).exists()).toBe(true)
+  })
+
+  it('asks for confirmation and does not delete on cancel', async () => {
+    const wrapper = mountPlayer()
+    await flushPromises()
+    await deleteButton(wrapper).trigger('click')
+    const confirm = wrapper.findComponent({ name: 'ConfirmModal' })
+    expect(confirm.props('message')).toContain('American Robin')
+
+    confirm.vm.$emit('cancel')
+    await flushPromises()
+
+    expect(wrapper.findComponent({ name: 'ConfirmModal' }).exists()).toBe(false)
+    expect(api.delete).not.toHaveBeenCalled()
+    expect(wrapper.emitted('deleted')).toBeFalsy()
+  })
+
+  it('deletes with the slow timeout and emits deleted on success', async () => {
+    const wrapper = mountPlayer()
+    await flushPromises()
+    await confirmDelete(wrapper)
+
+    expect(api.delete).toHaveBeenCalledWith('/detections/42', { timeout: 45000 })
+    expect(wrapper.emitted('deleted')[0][0]).toMatchObject({ id: 42 })
+  })
+
+  it('treats a 404 as already deleted', async () => {
+    api.delete.mockRejectedValue({ response: { status: 404 } })
+    const wrapper = mountPlayer()
+    await flushPromises()
+    await confirmDelete(wrapper)
+
+    expect(wrapper.emitted('deleted')).toBeTruthy()
+  })
+
+  it('surfaces a failure and does not emit deleted', async () => {
+    api.delete.mockRejectedValue({ response: { status: 503 } })
+    const wrapper = mountPlayer()
+    await flushPromises()
+    await confirmDelete(wrapper)
+
+    expect(wrapper.emitted('deleted')).toBeFalsy()
+    expect(wrapper.find('button[title="Couldn’t delete this detection — try again"]').exists()).toBe(true)
+  })
+})
+
+describe('DetectionPlayer star', () => {
+  const mountWith = (payload, props = {}) => {
+    api.get.mockImplementation((url) =>
+      url.includes('/recording/')
+        ? Promise.resolve({ data: payload })
+        : Promise.resolve({ data: {} })
+    )
+    return mountPlayer(props)
+  }
+  const star = (wrapper) => wrapper.findComponent({ name: 'StarButton' })
+  const starShown = (wrapper) => wrapper.find('button[aria-label="Star"], button[aria-label="Unstar"]').exists()
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    authState.value = true
+    authStatus.value = { authEnabled: false }
+    api.put.mockResolvedValue({ data: {} })
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('no audio in tests')))
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('shows the owner the saved state and toggles it', async () => {
+    const wrapper = mountWith({ ...recording, starred: true })
+    await flushPromises()
+    expect(star(wrapper).props('starred')).toBe(true)
+
+    await star(wrapper).trigger('click')
+    await flushPromises()
+    expect(api.put).toHaveBeenCalledWith('/detections/42/star', { starred: false })
+    expect(star(wrapper).props('starred')).toBe(false)
+  })
+
+  it('is hidden when the payload has no starred field (visitor payload or older backend)', async () => {
+    const wrapper = mountWith({ ...recording })
+    await flushPromises()
+    expect(starShown(wrapper)).toBe(false)
+  })
+
+  it('is hidden from a share-link recipient on an auth-off station', async () => {
+    const wrapper = mountWith({ ...recording, starred: false }, { shareToken: 'tok' })
+    await flushPromises()
+    expect(starShown(wrapper)).toBe(false)
+  })
+
+  it('is shown to the logged-in owner arriving through a tokenized link', async () => {
+    authStatus.value = { authEnabled: true }
+    const wrapper = mountWith({ ...recording, starred: false }, { shareToken: 'tok' })
+    await flushPromises()
+    expect(starShown(wrapper)).toBe(true)
   })
 })

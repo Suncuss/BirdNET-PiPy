@@ -52,6 +52,8 @@ CSV_HEADER = [
     'id', 'timestamp', 'group_timestamp', 'scientific_name', 'common_name',
     'confidence', 'latitude', 'longitude', 'cutoff', 'sensitivity', 'overlap',
     'week', 'extra', 'audio_source',
+    # Appended last so existing columns keep their positions for scripts.
+    'starred',
 ]
 
 RANGE_PRESET_DAYS = {'7d': 7, '30d': 30}

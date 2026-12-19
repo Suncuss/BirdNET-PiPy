@@ -131,6 +131,7 @@
           <AppListbox
             v-model="trendsTimeRange"
             :options="trendsRangeOptions"
+            class="w-32"
             :disabled="isUpdatingTrends"
             size="sm"
             aria-label="Time range"
@@ -446,13 +447,27 @@ export default {
         const speciesLimits = computed(() => (
             isTallViewport.value ? SPECIES_LIMITS.tall : SPECIES_LIMITS.base
         ))
-        const speciesLimit = ref(speciesLimits.value[0])
+        // The chosen limit is remembered per browser, so someone who always
+        // reviews with "All" doesn't re-pick it on every visit. It's saved
+        // only on an explicit pick: a tier flip that can't offer it falls back
+        // to that tier's default without forgetting the choice.
+        const SPECIES_LIMIT_KEY = 'birdnet_charts_species_limit'
+        const storedSpeciesLimit = () => {
+            const raw = localStorage.getItem(SPECIES_LIMIT_KEY)
+            return raw === null ? null : Number(raw)
+        }
+        const preferredLimit = (limits) => {
+            const stored = storedSpeciesLimit()
+            return limits.includes(stored) ? stored : limits[0]
+        }
+        const speciesLimit = ref(preferredLimit(speciesLimits.value))
         // On a tier flip keep a choice both tiers offer (30, All); otherwise
-        // move to the new tier's default. No chart animation: the region is
-        // already easing to its new height mid-resize.
+        // move to the remembered choice if this tier offers it, else its
+        // default. No chart animation: the region is already easing to its
+        // new height mid-resize.
         watch(speciesLimits, (limits) => {
             if (limits.includes(speciesLimit.value)) return
-            speciesLimit.value = limits[0]
+            speciesLimit.value = preferredLimit(limits)
             if (!isDataEmpty.value) createCharts({ animate: false })
         })
 
@@ -513,7 +528,7 @@ export default {
 
         const trendsRangeLabels = {
             '7': 'Week',
-            '14': 'Two Week',
+            '14': 'Two Weeks',
             '30': 'Month',
             '90': '3 Month',
             '180': '6 Month',
@@ -592,6 +607,7 @@ export default {
         const setSpeciesLimit = (limit) => {
             if (isUpdating.value || speciesLimit.value === limit) return
             speciesLimit.value = limit
+            localStorage.setItem(SPECIES_LIMIT_KEY, String(limit))
             if (!isDataEmpty.value) {
                 createCharts()
             }
