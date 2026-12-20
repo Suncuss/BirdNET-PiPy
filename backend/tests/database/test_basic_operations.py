@@ -444,6 +444,26 @@ class TestDatabaseBasicOperations:
         # Catalog needs no per-species detail fetch.
         assert all(s['last_detected'] == '2024-01-15T12:00:00' for s in result)
 
+    def test_has_species(self, test_db_manager):
+        """Only species the station detected count (bird photos are fetched for those alone)."""
+        test_db_manager.insert_detection({
+            'timestamp': '2024-01-15T10:00:00',
+            'group_timestamp': '2024-01-15T10:00:00',
+            'scientific_name': 'Turdus migratorius',
+            'common_name': 'American Robin',
+            'confidence': 0.8,
+            'latitude': 40.7128,
+            'longitude': -74.0060,
+            'cutoff': 0.5,
+            'sensitivity': 0.75,
+            'overlap': 0.25,
+        })
+        assert test_db_manager.has_species(scientific_name=['Turdus migratorius'])
+        assert test_db_manager.has_species('American Robin')
+        assert not test_db_manager.has_species(scientific_name=['Cyanocitta cristata'])
+        assert not test_db_manager.has_species('Albert Einstein')
+        assert not test_db_manager.has_species()
+
 
 class TestBirdDetailsDuplicateCommonName:
     """One common name, two scientific names (a taxonomy genus split the model

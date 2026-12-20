@@ -21,7 +21,7 @@ class TestImageCaching:
 
         # Clear any existing cache
         with patch('core.bird_image_service.image_cache', {}):
-            result = get_cached_image('Unknown Bird')
+            result = get_cached_image('Unknown Bird', limit=8)
             assert result is None
 
     def test_cache_hit(self):
@@ -31,10 +31,10 @@ class TestImageCaching:
         # Clear cache and add test data
         with patch('core.bird_image_service.image_cache', {}):
             test_data = {'imageUrl': 'http://example.com/bird.jpg'}
-            set_cached_image('Test Bird', test_data)
+            set_cached_image('Test Bird', test_data, limit=8)
 
             # Retrieve from cache
-            result = get_cached_image('Test Bird')
+            result = get_cached_image('Test Bird', limit=8)
             assert result == test_data
 
     def test_cache_expiration(self):
@@ -44,14 +44,14 @@ class TestImageCaching:
         # Create expired cache entry
         expired_time = time.time() - CACHE_EXPIRATION - 1
         mock_cache = {
-            'Old Bird': {
+            ('Old Bird', 8): {
                 'data': {'imageUrl': 'http://old.jpg'},
                 'timestamp': expired_time
             }
         }
 
         with patch('core.bird_image_service.image_cache', mock_cache):
-            result = get_cached_image('Old Bird')
+            result = get_cached_image('Old Bird', limit=8)
             assert result is None  # Should return None for expired entry
 
 

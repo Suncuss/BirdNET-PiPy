@@ -1,6 +1,7 @@
 import { ref } from "vue";
 import api, { SLOW_QUERY_TIMEOUT } from "@/services/api";
-import { getBirdImageUrl, getDefaultBirdImageUrl, isDefaultBirdImageUrl } from "@/services/media";
+import { getDefaultBirdImageUrl } from "@/services/media";
+import { fetchBirdPhoto } from "@/services/birdPhoto";
 import { fetchErrorMessage } from "@/utils/errorMessages";
 import { useLogger } from "./useLogger";
 
@@ -28,6 +29,39 @@ export function useFetchBirdData() {
   const hasLoadedOnce = ref(false);
 
   const latestObservationimageUrl = ref(getDefaultBirdImageUrl());
+
+  // The latest detection's photo is looked up once per species, not on every
+  // dashboard poll. A failed lookup (Wikimedia busy, network) is retried no
+  // sooner than PHOTO_RETRY_MS; a species with no photo is not retried.
+  const PHOTO_RETRY_MS = 5 * 60 * 1000;
+  let photoSpecies = null;
+  let photoRetryAt = null; // set only after a failed lookup
+
+  const updateLatestPhoto = (species) => {
+    if (!species) {
+      photoSpecies = null;
+      photoRetryAt = null;
+      latestObservationimageUrl.value = getDefaultBirdImageUrl();
+      return;
+    }
+    if (species === photoSpecies) {
+      if (photoRetryAt === null || Date.now() < photoRetryAt) return;
+    } else {
+      photoSpecies = species;
+      latestObservationimageUrl.value = getDefaultBirdImageUrl();
+    }
+    photoRetryAt = null;
+    fetchBirdPhoto(species)
+      .then(photo => {
+        if (photoSpecies !== species) return;
+        latestObservationimageUrl.value = photo.url || getDefaultBirdImageUrl();
+      })
+      .catch(error => {
+        if (photoSpecies !== species) return;
+        logger.error('Failed to fetch bird photo', error);
+        photoRetryAt = Date.now() + PHOTO_RETRY_MS;
+      });
+  };
 
   const fetchChartsData = async (date, order = 'most') => {
     logger.info('Fetching charts data', { date, order });
@@ -134,7 +168,6 @@ export function useFetchBirdData() {
       logger.api('GET', '/dashboard', null, response);
 
       const data = response.data;
-      const previousSpecies = latestObservationData.value?.common_name;
       const newSpecies = data.latestObservation?.common_name;
 
       latestObservationData.value = data.latestObservation;
@@ -159,33 +192,7 @@ export function useFetchBirdData() {
       applyDashboardSelections();
       detailedBirdActivityError.value = null;
 
-      // Fix 4: Retry wikimedia image when still on default (e.g. previous fetch failed)
-      const speciesChanged = newSpecies !== previousSpecies;
-      const imageIsDefault = isDefaultBirdImageUrl(latestObservationimageUrl.value);
-      if (newSpecies && (speciesChanged || imageIsDefault)) {
-        if (speciesChanged) {
-          latestObservationimageUrl.value = getDefaultBirdImageUrl();
-        }
-        logger.debug('Fetching wikimedia image', { species: newSpecies });
-        api.get('/wikimedia_image', { params: { species: newSpecies } })
-          .then(wikimediaImageResponse => {
-            if (latestObservationData.value?.common_name !== newSpecies) return;
-            logger.api('GET', '/wikimedia_image', { species: newSpecies }, wikimediaImageResponse);
-            if (wikimediaImageResponse.data.hasCustomImage) {
-              latestObservationimageUrl.value = getBirdImageUrl(newSpecies);
-            } else {
-              latestObservationimageUrl.value =
-                isDefaultBirdImageUrl(wikimediaImageResponse.data.imageUrl)
-                  ? getDefaultBirdImageUrl()
-                  : wikimediaImageResponse.data.imageUrl;
-            }
-          })
-          .catch(imageError => {
-            logger.error('Failed to fetch wikimedia image', imageError);
-          });
-      } else if (!newSpecies) {
-        latestObservationimageUrl.value = getDefaultBirdImageUrl();
-      }
+      updateLatestPhoto(newSpecies);
 
       hasLoadedOnce.value = true;
 

@@ -113,10 +113,14 @@ const getFocalData = async (imageUrl) => {
 
     // Square detection window regardless of display shape — the display
     // mapping happens per-container in mapFocalToObjectPosition.
+    // ruleOfThirds off: it pushes the subject toward a third line, which for
+    // a bird filling the frame slides the window onto the tail and cuts off
+    // the head. We want the bird centred, not composed.
     const result = await smartcrop.crop(img, {
       width: 100,
       height: 100,
       minScale: 0.5,
+      ruleOfThirds: false,
       boost
     })
 

@@ -1388,6 +1388,17 @@ class DatabaseManager:
         """, (start_ts, end_ts))
         return _named_summary_rows(cur)
 
+    def has_species(self, species_name=None, *, scientific_name=None):
+        """Whether the station has ever detected this species (a rollup read)."""
+        column, values = _resolve_filter_column(species_name, scientific_name=scientific_name)
+        if column is None:
+            return False
+        clause, params = _species_where(column, values)
+        with self.get_db_connection() as conn:
+            cur = conn.cursor()
+            cur.execute(f"SELECT 1 FROM species WHERE {clause} LIMIT 1", params)
+            return cur.fetchone() is not None
+
     def get_all_unique_species(self):
         """Get all unique bird species ever detected, sorted alphabetically.
 

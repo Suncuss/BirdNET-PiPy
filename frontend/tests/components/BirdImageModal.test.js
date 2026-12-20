@@ -144,11 +144,7 @@ describe('BirdImageModal', () => {
     )
     // No custom image existed → no DELETE /image call.
     expect(mockApi.delete).not.toHaveBeenCalled()
-    expect(wrapper.emitted('applied')).toBeTruthy()
-    expect(wrapper.emitted('applied')[0][0]).toMatchObject({
-      kind: 'wikimedia',
-      candidate: { fileTitle: 'File:B.jpg' }
-    })
+    expect(wrapper.emitted('applied')).toHaveLength(1)
   })
 
   it('also DELETEs the existing custom upload when applying a Wikimedia choice', async () => {
@@ -191,7 +187,7 @@ describe('BirdImageModal', () => {
         headers: { 'Content-Type': 'multipart/form-data' }
       })
     )
-    expect(wrapper.emitted('applied')[0][0]).toMatchObject({ kind: 'upload', hasCustomImage: true })
+    expect(wrapper.emitted('applied')).toHaveLength(1)
   })
 
   it('reset flow DELETEs both /image and /wikimedia_choice', async () => {
@@ -213,7 +209,7 @@ describe('BirdImageModal', () => {
 
     expect(mockApi.delete).toHaveBeenCalledWith('/bird/American%20Robin/image')
     expect(mockApi.delete).toHaveBeenCalledWith('/bird/American%20Robin/wikimedia_choice')
-    expect(wrapper.emitted('applied')[0][0]).toMatchObject({ kind: 'reset', hasCustomImage: false })
+    expect(wrapper.emitted('applied')).toHaveLength(1)
   })
 
   it('tiles render the thumbnail URL, not the full-resolution original', async () => {
@@ -233,7 +229,7 @@ describe('BirdImageModal', () => {
     expect(fullResTiles.length).toBe(0)
   })
 
-  it('apply dispatches a window bird-image:changed event with the new state', async () => {
+  it('apply announces the change with only the species (views re-resolve it)', async () => {
     const listener = vi.fn()
     window.addEventListener('bird-image:changed', listener)
     try {
@@ -251,31 +247,99 @@ describe('BirdImageModal', () => {
       await flushPromises()
 
       expect(listener).toHaveBeenCalledTimes(1)
-      const detail = listener.mock.calls[0][0].detail
-      expect(detail).toMatchObject({
-        species: 'American Robin',
-        kind: 'wikimedia',
-        hasCustomImage: false,
-        fileTitle: 'File:B.jpg',
-        imageUrl: 'https://upload.wikimedia.org/B.jpg',
-        thumbUrl: 'https://upload.wikimedia.org/thumb/B_400.jpg'
-      })
+      expect(listener.mock.calls[0][0].detail).toEqual({ species: 'American Robin' })
     } finally {
       window.removeEventListener('bird-image:changed', listener)
     }
   })
 
-  it('shows a friendly retry message when Wikimedia rate-limits the candidates request', async () => {
+  it('also announces the change after an upload or a reset', async () => {
+    const listener = vi.fn()
+    window.addEventListener('bird-image:changed', listener)
+    try {
+      const uploader = mountOpen()
+      await flushPromises()
+      const file = new File(['x'], 'bird.jpg', { type: 'image/jpeg' })
+      const fileInput = uploader.find('input[type="file"]')
+      Object.defineProperty(fileInput.element, 'files', { value: [file] })
+      await fileInput.trigger('change')
+      await uploader.findAll('button').find(b => b.text().trim() === 'Apply').trigger('click')
+      await flushPromises()
+
+      const resetter = mountOpen({ hasCustomImage: true })
+      await flushPromises()
+      await resetter.find('button[title="Remove custom image"]').trigger('click')
+      await resetter.findAll('button').find(b => b.text().trim() === 'Apply').trigger('click')
+      await flushPromises()
+
+      expect(listener.mock.calls.map(c => c[0].detail)).toEqual([
+        { species: 'American Robin' },
+        { species: 'American Robin' }
+      ])
+    } finally {
+      window.removeEventListener('bird-image:changed', listener)
+    }
+  })
+
+  it('does not announce a change when the apply fails', async () => {
+    const listener = vi.fn()
+    window.addEventListener('bird-image:changed', listener)
+    mockApi.put.mockRejectedValueOnce({ response: { status: 500, data: { error: 'Disk full' } } })
+    try {
+      const wrapper = mountOpen()
+      await flushPromises()
+      const candidateButtons = wrapper.findAll('button').filter(b =>
+        b.find('img[src^="https://upload.wikimedia.org/thumb/"]').exists()
+      )
+      await candidateButtons[0].trigger('click')
+      await wrapper.findAll('button').find(b => b.text().trim() === 'Apply').trigger('click')
+      await flushPromises()
+
+      expect(listener).not.toHaveBeenCalled()
+      expect(wrapper.emitted('close')).toBeFalsy()
+      expect(wrapper.text()).toContain('Disk full')
+    } finally {
+      window.removeEventListener('bird-image:changed', listener)
+    }
+  })
+
+  describe('reset applicability', () => {
+    const applyDisabled = (wrapper) =>
+      wrapper.findAll('button').find(b => b.text().trim() === 'Apply').attributes('disabled') !== undefined
+
+    it('is not applicable when there is neither a custom image nor a saved choice', async () => {
+      // The default Wikimedia photo still has a fileTitle, but there is
+      // nothing for a reset to clear.
+      const wrapper = mountOpen({ selectedFileTitle: 'File:A.jpg', hasSavedChoice: false })
+      await flushPromises()
+
+      wrapper.vm.markReset()
+      await flushPromises()
+
+      expect(wrapper.vm.canApply).toBe(false)
+      expect(applyDisabled(wrapper)).toBe(true)
+    })
+
+    it('is applicable with only a saved Wikimedia choice', async () => {
+      const wrapper = mountOpen({ selectedFileTitle: 'File:A.jpg', hasSavedChoice: true })
+      await flushPromises()
+
+      wrapper.vm.markReset()
+      await flushPromises()
+
+      expect(wrapper.vm.canApply).toBe(true)
+      expect(applyDisabled(wrapper)).toBe(false)
+    })
+  })
+
+  it.each([503, 429])('shows a friendly retry message when Wikimedia is busy (%i)', async (status) => {
     mockApi.get.mockRejectedValueOnce({
-      response: {
-        status: 502,
-        data: { error: 'Error fetching Wikimedia image: 429 Client Error: Too Many Requests for url: https://commons.wikimedia.org/...' }
-      }
+      response: { status, data: { error: 'Wikimedia is busy' } }
     })
     const wrapper = mountOpen()
     await flushPromises()
 
-    expect(wrapper.text()).toContain('Wikimedia is temporarily rate-limiting')
+    expect(wrapper.text()).toContain('Wikimedia is busy right now. Please wait a moment and try again.')
     const retryBtn = wrapper.findAll('button').find(b => b.text().trim() === 'Retry')
     expect(retryBtn).toBeTruthy()
 
@@ -284,6 +348,69 @@ describe('BirdImageModal', () => {
     await retryBtn.trigger('click')
     await flushPromises()
     expect(mockApi.get).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the current photo when search is busy, offers a retry, and searches again on reopen', async () => {
+    mockApi.get.mockResolvedValueOnce({
+      data: { candidates: [mockCandidates[0]], error: 'Wikimedia search is busy', errorStatus: 503 }
+    })
+    const wrapper = mountOpen()
+    await flushPromises()
+
+    expect(wrapper.findAll('img').filter(i => i.attributes('src')?.includes('wikimedia'))).toHaveLength(1)
+    expect(wrapper.text()).toContain('Wikimedia is busy right now')
+    const retryBtn = wrapper.findAll('button').find(b => b.text().trim() === 'Retry')
+    expect(retryBtn).toBeTruthy()
+
+    // Closing and reopening searches again (the partial result wasn't kept as final).
+    await wrapper.setProps({ isVisible: false })
+    await wrapper.setProps({ isVisible: true })
+    await flushPromises()
+    expect(mockApi.get).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).not.toContain('Wikimedia is busy right now')
+  })
+
+  describe('use the default photo', () => {
+    const useDefaultBtn = (wrapper) =>
+      wrapper.findAll('button').find(b => b.text().trim() === 'Use the default photo')
+
+    it('is offered for a saved choice without an upload, and resets it', async () => {
+      const wrapper = mountOpen({ selectedFileTitle: 'File:A.jpg', hasSavedChoice: true })
+      await flushPromises()
+
+      await useDefaultBtn(wrapper).trigger('click')
+      expect(wrapper.text()).toContain('Will clear your saved choice and show the default Wikimedia photo.')
+      expect(useDefaultBtn(wrapper)).toBeUndefined()
+
+      await wrapper.findAll('button').find(b => b.text().trim() === 'Apply').trigger('click')
+      await flushPromises()
+      expect(mockApi.delete).toHaveBeenCalledWith('/bird/American%20Robin/wikimedia_choice')
+      expect(wrapper.emitted('applied')).toHaveLength(1)
+    })
+
+    it('is not offered without a saved choice, or when an upload exists', async () => {
+      const none = mountOpen({ selectedFileTitle: 'File:A.jpg', hasSavedChoice: false })
+      const withUpload = mountOpen({ hasCustomImage: true, hasSavedChoice: true })
+      await flushPromises()
+
+      expect(useDefaultBtn(none)).toBeUndefined()
+      expect(useDefaultBtn(withUpload)).toBeUndefined()
+    })
+  })
+
+  it('shows the backend error for other candidate failures, or a generic message', async () => {
+    mockApi.get.mockRejectedValueOnce({
+      response: { status: 502, data: { error: 'Could not reach Wikimedia' } }
+    })
+    const withMessage = mountOpen()
+    await flushPromises()
+    expect(withMessage.text()).toContain('Could not reach Wikimedia')
+    expect(withMessage.text()).not.toContain('busy right now')
+
+    mockApi.get.mockRejectedValueOnce(new Error('Network Error'))
+    const bare = mountOpen()
+    await flushPromises()
+    expect(bare.text()).toContain('Could not load candidates from Wikimedia.')
   })
 
   it('rejects an oversize file with an inline error and disables Apply', async () => {

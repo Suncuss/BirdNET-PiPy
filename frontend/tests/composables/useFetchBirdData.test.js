@@ -3,7 +3,16 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { useFetchBirdData } from '@/composables/useFetchBirdData'
+import { API_BASE } from '@/services/baseUrl'
 import { httpError } from '../helpers/httpError'
+import { deferred } from '../helpers/deferred'
+
+const isPhotoInfo = (url) => url.endsWith('/photo/info')
+const photoUrl = (encodedName, version) => `${API_BASE}/bird/${encodedName}/photo?v=${version}`
+const ROBIN_PHOTO_URL = photoUrl('American%20Robin', '1')
+const photoLookups = () => mockApi.get.mock.calls.filter(([url]) => isPhotoInfo(url))
+// Lets fire-and-forget photo lookups settle.
+const settle = () => new Promise(resolve => setTimeout(resolve, 0))
 
 // Mock the api service
 const mockApi = vi.hoisted(() => ({
@@ -195,8 +204,8 @@ describe('useFetchBirdData', () => {
         if (url === '/dashboard') {
           return Promise.resolve({ data: dashData })
         }
-        if (url === '/wikimedia_image') {
-          return Promise.resolve({ data: { imageUrl: '/robin.jpg' } })
+        if (isPhotoInfo(url)) {
+          return Promise.resolve({ data: { source: 'default', version: '1' } })
         }
         return Promise.reject(new Error(`Unknown URL: ${url}`))
       })
@@ -290,8 +299,8 @@ describe('useFetchBirdData', () => {
               : refreshedData
           })
         }
-        if (url === '/wikimedia_image') {
-          return Promise.resolve({ data: { imageUrl: '/robin.jpg' } })
+        if (isPhotoInfo(url)) {
+          return Promise.resolve({ data: { source: 'default', version: '1' } })
         }
         return Promise.reject(new Error(`Unknown URL: ${url}`))
       })
@@ -312,8 +321,8 @@ describe('useFetchBirdData', () => {
             data: mockDashboardResponse({ summary: { today: { totalObservations: 5 } } })
           })
         }
-        if (url === '/wikimedia_image') {
-          return Promise.resolve({ data: { imageUrl: '/robin.jpg' } })
+        if (isPhotoInfo(url)) {
+          return Promise.resolve({ data: { source: 'default', version: '1' } })
         }
         if (url === '/dashboard/summary') {
           return Promise.reject(new Error('Network error'))
@@ -344,8 +353,8 @@ describe('useFetchBirdData', () => {
         if (url === '/dashboard') {
           return Promise.resolve({ data: dashData })
         }
-        if (url === '/wikimedia_image') {
-          return Promise.resolve({ data: { imageUrl: '/robin.jpg' } })
+        if (isPhotoInfo(url)) {
+          return Promise.resolve({ data: { source: 'default', version: '1' } })
         }
         return Promise.reject(new Error(`Unknown URL: ${url}`))
       })
@@ -367,8 +376,8 @@ describe('useFetchBirdData', () => {
         if (url === '/dashboard') {
           return Promise.resolve({ data: dashData })
         }
-        if (url === '/wikimedia_image') {
-          return Promise.resolve({ data: { imageUrl: '/robin.jpg' } })
+        if (isPhotoInfo(url)) {
+          return Promise.resolve({ data: { source: 'default', version: '1' } })
         }
         return Promise.reject(new Error(`Unknown URL: ${url}`))
       })
@@ -382,13 +391,13 @@ describe('useFetchBirdData', () => {
       expect(detailedBirdActivityData.value).toEqual(dashData.activityOverview.most)
     })
 
-    it('fetches wikimedia image when latest observation exists', async () => {
+    it('looks up the latest species photo and shows it', async () => {
       mockApi.get.mockImplementation((url) => {
         if (url === '/dashboard') {
           return Promise.resolve({ data: mockDashboardResponse() })
         }
-        if (url === '/wikimedia_image') {
-          return Promise.resolve({ data: { imageUrl: '/robin.jpg' } })
+        if (isPhotoInfo(url)) {
+          return Promise.resolve({ data: { source: 'default', version: '1' } })
         }
         return Promise.reject(new Error(`Unknown URL: ${url}`))
       })
@@ -396,24 +405,21 @@ describe('useFetchBirdData', () => {
       const { fetchDashboardData, latestObservationimageUrl } = useFetchBirdData()
 
       await fetchDashboardData()
-      // Wikimedia is fire-and-forget — flush microtasks
+      // The photo lookup is fire-and-forget — flush microtasks
       await vi.waitFor(() => {
-        expect(latestObservationimageUrl.value).toBe('/robin.jpg')
+        expect(latestObservationimageUrl.value).toBe(ROBIN_PHOTO_URL)
       })
 
-      expect(mockApi.get).toHaveBeenCalledWith(
-        '/wikimedia_image',
-        { params: { species: 'American Robin' } }
-      )
+      expect(mockApi.get).toHaveBeenCalledWith('/bird/American%20Robin/photo/info', expect.anything())
     })
 
-    it('uses custom image URL when hasCustomImage is true', async () => {
+    it('shows a custom upload through the same versioned photo url', async () => {
       mockApi.get.mockImplementation((url) => {
         if (url === '/dashboard') {
           return Promise.resolve({ data: mockDashboardResponse() })
         }
-        if (url === '/wikimedia_image') {
-          return Promise.resolve({ data: { imageUrl: '/robin.jpg', hasCustomImage: true } })
+        if (isPhotoInfo(url)) {
+          return Promise.resolve({ data: { source: 'custom', version: 'c9', hasSavedChoice: false } })
         }
         return Promise.reject(new Error(`Unknown URL: ${url}`))
       })
@@ -421,9 +427,8 @@ describe('useFetchBirdData', () => {
       const { fetchDashboardData, latestObservationimageUrl } = useFetchBirdData()
 
       await fetchDashboardData()
-      // Wikimedia is fire-and-forget — flush microtasks
       await vi.waitFor(() => {
-        expect(latestObservationimageUrl.value).toContain('/bird/American%20Robin/image')
+        expect(latestObservationimageUrl.value).toBe(photoUrl('American%20Robin', 'c9'))
       })
     })
 
@@ -438,62 +443,20 @@ describe('useFetchBirdData', () => {
       const { fetchDashboardData, latestObservationimageUrl } = useFetchBirdData()
 
       await fetchDashboardData()
+      await settle()
 
       expect(latestObservationimageUrl.value).toBe('default_bird.webp')
-      // Should not call wikimedia at all
-      expect(mockApi.get).not.toHaveBeenCalledWith(
-        '/wikimedia_image',
-        expect.anything()
-      )
+      // Should not look up a photo at all
+      expect(photoLookups()).toHaveLength(0)
     })
 
-    it('skips wikimedia when species has not changed', async () => {
+    it('keeps default image when the photo lookup fails', async () => {
       mockApi.get.mockImplementation((url) => {
         if (url === '/dashboard') {
           return Promise.resolve({ data: mockDashboardResponse() })
         }
-        if (url === '/wikimedia_image') {
-          return Promise.resolve({ data: { imageUrl: '/robin.jpg' } })
-        }
-        return Promise.reject(new Error(`Unknown URL: ${url}`))
-      })
-
-      const { fetchDashboardData, latestObservationimageUrl } = useFetchBirdData()
-
-      // First call — species changes from null to Robin, triggers wikimedia
-      await fetchDashboardData()
-      await vi.waitFor(() => {
-        expect(latestObservationimageUrl.value).toBe('/robin.jpg')
-      })
-
-      // Reset mock call history
-      mockApi.get.mockClear()
-      mockApi.get.mockImplementation((url) => {
-        if (url === '/dashboard') {
-          return Promise.resolve({ data: mockDashboardResponse() })
-        }
-        return Promise.reject(new Error(`Unknown URL: ${url}`))
-      })
-
-      // Second call — same species, should NOT call wikimedia
-      await fetchDashboardData()
-
-      expect(mockApi.get).toHaveBeenCalledTimes(1) // only /dashboard
-      expect(mockApi.get).not.toHaveBeenCalledWith(
-        '/wikimedia_image',
-        expect.anything()
-      )
-      // Image URL preserved from first call
-      expect(latestObservationimageUrl.value).toBe('/robin.jpg')
-    })
-
-    it('keeps default image when wikimedia call fails', async () => {
-      mockApi.get.mockImplementation((url) => {
-        if (url === '/dashboard') {
-          return Promise.resolve({ data: mockDashboardResponse() })
-        }
-        if (url === '/wikimedia_image') {
-          return Promise.reject(new Error('Wikimedia error'))
+        if (isPhotoInfo(url)) {
+          return Promise.reject(httpError(503))
         }
         return Promise.reject(new Error(`Unknown URL: ${url}`))
       })
@@ -505,8 +468,10 @@ describe('useFetchBirdData', () => {
       } = useFetchBirdData()
 
       await fetchDashboardData()
+      await settle()
 
       // Image stays at default but dashboard data is still populated
+      expect(photoLookups()).toHaveLength(1)
       expect(latestObservationimageUrl.value).toBe('default_bird.webp')
       expect(latestObservationError.value).toBeNull()
     })
@@ -522,8 +487,8 @@ describe('useFetchBirdData', () => {
         if (url === '/dashboard') {
           return Promise.resolve({ data: dashData })
         }
-        if (url === '/wikimedia_image') {
-          return Promise.resolve({ data: { imageUrl: '/robin.jpg' } })
+        if (isPhotoInfo(url)) {
+          return Promise.resolve({ data: { source: 'default', version: '1' } })
         }
         return Promise.reject(new Error(`Unknown URL: ${url}`))
       })
@@ -554,8 +519,8 @@ describe('useFetchBirdData', () => {
         if (url === '/dashboard') {
           return Promise.resolve({ data: dashData })
         }
-        if (url === '/wikimedia_image') {
-          return Promise.resolve({ data: { imageUrl: '/robin.jpg' } })
+        if (isPhotoInfo(url)) {
+          return Promise.resolve({ data: { source: 'default', version: '1' } })
         }
         return Promise.reject(new Error(`Unknown URL: ${url}`))
       })
@@ -580,8 +545,8 @@ describe('useFetchBirdData', () => {
             resolveDashboard = () => resolve({ data: dashData })
           })
         }
-        if (url === '/wikimedia_image') {
-          return Promise.resolve({ data: { imageUrl: '/robin.jpg' } })
+        if (isPhotoInfo(url)) {
+          return Promise.resolve({ data: { source: 'default', version: '1' } })
         }
         return Promise.reject(new Error(`Unknown URL: ${url}`))
       })
@@ -612,8 +577,8 @@ describe('useFetchBirdData', () => {
             resolveDashboard = () => resolve({ data: dashData })
           })
         }
-        if (url === '/wikimedia_image') {
-          return Promise.resolve({ data: { imageUrl: '/robin.jpg' } })
+        if (isPhotoInfo(url)) {
+          return Promise.resolve({ data: { source: 'default', version: '1' } })
         }
         return Promise.reject(new Error(`Unknown URL: ${url}`))
       })
@@ -768,81 +733,178 @@ describe('useFetchBirdData', () => {
     })
   })
 
-  describe('wikimedia retry on default image', () => {
-    const mockDashboardResponse = (overrides = {}) => ({
-      latestObservation: { common_name: 'American Robin', confidence: 0.95 },
+  describe('latest detection photo across polls', () => {
+    const PHOTO_RETRY_MS = 5 * 60 * 1000
+    let species
+    let photoOutcome
+    let now
+
+    const dashboard = () => ({
+      latestObservation: species ? { common_name: species, confidence: 0.95 } : null,
       recentObservations: { all: [], unique: [] },
       summary: {},
       hourlyActivity: [],
-      activityOverview: { most: [], least: [] },
-      ...overrides
+      activityOverview: { most: [], least: [] }
     })
+    const lookupsFor = (encodedName) =>
+      photoLookups().filter(([url]) => url === `/bird/${encodedName}/photo/info`).length
 
-    it('retries wikimedia when image is still default from previous failure', async () => {
-      let wikimediaCallCount = 0
+    beforeEach(() => {
+      species = 'American Robin'
+      // Per-lookup outcome: a function of the encoded species path segment.
+      photoOutcome = () => Promise.resolve({ data: { source: 'default', version: '1' } })
+      now = 1_000_000
+      vi.spyOn(Date, 'now').mockImplementation(() => now)
       mockApi.get.mockImplementation((url) => {
-        if (url === '/dashboard') {
-          return Promise.resolve({ data: mockDashboardResponse() })
-        }
-        if (url === '/wikimedia_image') {
-          wikimediaCallCount++
-          if (wikimediaCallCount === 1) {
-            return Promise.reject(new Error('Wikimedia error'))
-          }
-          return Promise.resolve({ data: { imageUrl: '/robin.jpg' } })
-        }
+        if (url === '/dashboard') return Promise.resolve({ data: dashboard() })
+        if (isPhotoInfo(url)) return photoOutcome(url.split('/')[2])
         return Promise.reject(new Error(`Unknown URL: ${url}`))
       })
+    })
 
+    // One dashboard poll, then let its photo lookup settle.
+    const poll = async (fetchDashboardData) => {
+      await fetchDashboardData()
+      await settle()
+    }
+
+    it('looks the photo up once per species, not on every poll', async () => {
       const { fetchDashboardData, latestObservationimageUrl } = useFetchBirdData()
 
-      // First call — wikimedia fails, image stays at default
-      await fetchDashboardData()
-      // Let wikimedia fire-and-forget settle
-      await vi.waitFor(() => {
-        expect(wikimediaCallCount).toBe(1)
-      })
+      await poll(fetchDashboardData)
+      await poll(fetchDashboardData)
+      now += PHOTO_RETRY_MS * 2
+      await poll(fetchDashboardData)
+
+      expect(photoLookups()).toHaveLength(1)
+      // The shown photo is kept, never reset to default between polls.
+      expect(latestObservationimageUrl.value).toBe(ROBIN_PHOTO_URL)
+    })
+
+    it('retries a failed lookup only after the retry delay', async () => {
+      photoOutcome = () => Promise.reject(httpError(503))
+      const { fetchDashboardData, latestObservationimageUrl } = useFetchBirdData()
+
+      await poll(fetchDashboardData)
+      expect(photoLookups()).toHaveLength(1)
       expect(latestObservationimageUrl.value).toBe('default_bird.webp')
 
-      // Second call — same species but image still default, should retry
-      await fetchDashboardData()
-      await vi.waitFor(() => {
-        expect(latestObservationimageUrl.value).toBe('/robin.jpg')
-      })
-      expect(wikimediaCallCount).toBe(2)
+      // Next poll (and any poll inside the retry window): no new lookup.
+      now += 9000
+      await poll(fetchDashboardData)
+      now += PHOTO_RETRY_MS - 9000 - 1
+      await poll(fetchDashboardData)
+      expect(photoLookups()).toHaveLength(1)
+
+      // Once the window has passed, the next poll retries — and succeeds.
+      photoOutcome = () => Promise.resolve({ data: { source: 'default', version: '1' } })
+      now += 1
+      await poll(fetchDashboardData)
+      expect(photoLookups()).toHaveLength(2)
+      expect(latestObservationimageUrl.value).toBe(ROBIN_PHOTO_URL)
+
+      // Settled now: no further lookups.
+      now += PHOTO_RETRY_MS * 2
+      await poll(fetchDashboardData)
+      expect(photoLookups()).toHaveLength(2)
     })
 
-    it('does not reset image to default on retry (same species)', async () => {
-      let wikimediaCallCount = 0
-      mockApi.get.mockImplementation((url) => {
-        if (url === '/dashboard') {
-          return Promise.resolve({ data: mockDashboardResponse() })
-        }
-        if (url === '/wikimedia_image') {
-          wikimediaCallCount++
-          if (wikimediaCallCount === 1) {
-            return Promise.reject(new Error('Wikimedia error'))
-          }
-          return Promise.resolve({ data: { imageUrl: '/robin.jpg' } })
-        }
-        return Promise.reject(new Error(`Unknown URL: ${url}`))
-      })
+    it('restarts the retry window after a retry fails again', async () => {
+      photoOutcome = () => Promise.reject(httpError(429))
+      const { fetchDashboardData } = useFetchBirdData()
 
+      await poll(fetchDashboardData)
+      now += PHOTO_RETRY_MS
+      await poll(fetchDashboardData)
+      expect(photoLookups()).toHaveLength(2)
+
+      now += PHOTO_RETRY_MS - 1
+      await poll(fetchDashboardData)
+      expect(photoLookups()).toHaveLength(2)
+      now += 1
+      await poll(fetchDashboardData)
+      expect(photoLookups()).toHaveLength(3)
+    })
+
+    it('never retries a species that has no photo', async () => {
+      photoOutcome = () => Promise.resolve({ data: { source: 'none', hasSavedChoice: false } })
       const { fetchDashboardData, latestObservationimageUrl } = useFetchBirdData()
 
-      // First call — fails
-      await fetchDashboardData()
-      await vi.waitFor(() => { expect(wikimediaCallCount).toBe(1) })
+      await poll(fetchDashboardData)
+      now += PHOTO_RETRY_MS * 3
+      await poll(fetchDashboardData)
+      await poll(fetchDashboardData)
 
-      // Manually set to some URL to verify it doesn't get reset to default
-      // (This simulates a partial load scenario — but we test the real behavior:
-      // on retry with same species, image should NOT be reset to default before fetch)
-      // The image is still at /default_bird.webp after the first failed call,
-      // so the retry should happen and succeed without resetting
-      await fetchDashboardData()
-      await vi.waitFor(() => {
-        expect(latestObservationimageUrl.value).toBe('/robin.jpg')
-      })
+      expect(photoLookups()).toHaveLength(1)
+      expect(latestObservationimageUrl.value).toBe('default_bird.webp')
+    })
+
+    it('resets to the default image and looks up the new species when the species changes', async () => {
+      const jayLookup = deferred()
+      photoOutcome = (name) => name === 'Blue%20Jay'
+        ? jayLookup.promise
+        : Promise.resolve({ data: { source: 'default', version: '1' } })
+      const { fetchDashboardData, latestObservationimageUrl } = useFetchBirdData()
+
+      await poll(fetchDashboardData)
+      expect(latestObservationimageUrl.value).toBe(ROBIN_PHOTO_URL)
+
+      species = 'Blue Jay'
+      await poll(fetchDashboardData)
+      // Robin's photo must not linger beside the Blue Jay detection.
+      expect(latestObservationimageUrl.value).toBe('default_bird.webp')
+      expect(lookupsFor('Blue%20Jay')).toBe(1)
+
+      jayLookup.resolve({ data: { source: 'chosen', version: '4' } })
+      await settle()
+      expect(latestObservationimageUrl.value).toBe(photoUrl('Blue%20Jay', '4'))
+    })
+
+    it('a species change ends a pending retry window for the old species', async () => {
+      photoOutcome = (name) => name === 'American%20Robin'
+        ? Promise.reject(httpError(503))
+        : Promise.resolve({ data: { source: 'default', version: '2' } })
+      const { fetchDashboardData, latestObservationimageUrl } = useFetchBirdData()
+
+      await poll(fetchDashboardData)
+      species = 'Blue Jay'
+      await poll(fetchDashboardData)
+
+      expect(lookupsFor('Blue%20Jay')).toBe(1)
+      expect(latestObservationimageUrl.value).toBe(photoUrl('Blue%20Jay', '2'))
+    })
+
+    it('ignores a late photo for a species that is no longer the latest', async () => {
+      const robinLookup = deferred()
+      photoOutcome = (name) => name === 'American%20Robin'
+        ? robinLookup.promise
+        : Promise.resolve({ data: { source: 'default', version: '2' } })
+      const { fetchDashboardData, latestObservationimageUrl } = useFetchBirdData()
+
+      await poll(fetchDashboardData)
+      species = 'Blue Jay'
+      await poll(fetchDashboardData)
+      expect(latestObservationimageUrl.value).toBe(photoUrl('Blue%20Jay', '2'))
+
+      robinLookup.resolve({ data: { source: 'default', version: '1' } })
+      await settle()
+      expect(latestObservationimageUrl.value).toBe(photoUrl('Blue%20Jay', '2'))
+    })
+
+    it('shows the default image when there is no latest detection, and looks up again when one returns', async () => {
+      const { fetchDashboardData, latestObservationimageUrl } = useFetchBirdData()
+
+      await poll(fetchDashboardData)
+      expect(latestObservationimageUrl.value).toBe(ROBIN_PHOTO_URL)
+
+      species = null
+      await poll(fetchDashboardData)
+      expect(latestObservationimageUrl.value).toBe('default_bird.webp')
+
+      species = 'American Robin'
+      await poll(fetchDashboardData)
+      expect(lookupsFor('American%20Robin')).toBe(2)
+      expect(latestObservationimageUrl.value).toBe(ROBIN_PHOTO_URL)
     })
   })
 

@@ -20,7 +20,7 @@ BirdNET-PiPy is designed with privacy in mind. All processing happens locally on
 
 | Feature | Service | What's Sent | When |
 |---------|---------|-------------|------|
-| Bird images | Wikimedia Commons | Species name | When viewing gallery/details |
+| Bird images | Wikipedia / Wikimedia Commons | Species name | Once per species, from the station; then served from its own copy. Choosing a different photo loads previews from Wikimedia in your browser |
 | Weather data | Open-Meteo | Coordinates | When a bird is detected* |
 | Location search | OpenStreetMap | Search text | When searching in setup |
 | Update check | GitHub | Version info | When checking for updates |

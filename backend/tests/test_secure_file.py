@@ -34,3 +34,17 @@ def test_json_temp_file_is_private_before_content_is_written():
         with open(destination, encoding='utf-8') as file_obj:
             assert json.load(file_obj) == {'password': 'secret'}
         assert not os.path.exists(observed['path'])
+
+
+def test_bytes_write_is_private_atomic_and_leaves_no_temp_file():
+    from core.secure_file import atomic_write_private_bytes
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        destination = os.path.join(tmpdir, 'sub', 'photo.jpg')
+        atomic_write_private_bytes(destination, b'\xff\xd8\xffdata')
+        atomic_write_private_bytes(destination, b'\xff\xd8\xffnew')
+
+        with open(destination, 'rb') as file_obj:
+            assert file_obj.read() == b'\xff\xd8\xffnew'
+        assert stat.S_IMODE(os.stat(destination).st_mode) == 0o600
+        assert os.listdir(os.path.dirname(destination)) == ['photo.jpg']

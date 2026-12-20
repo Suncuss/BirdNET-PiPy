@@ -68,6 +68,21 @@ describe('useSmartCrop', () => {
       expect(result1).toBe(result2)
     })
 
+    it('centres the subject rather than placing it on a third', async () => {
+      // Rule-of-thirds scoring slid frame-filling birds onto their tails.
+      stubImage()
+      smartcrop.crop.mockResolvedValue({
+        topCrop: { x: 0, y: 0, width: 100, height: 100 }
+      })
+
+      await helpers.calculateFocalPoint('https://example.com/bird.jpg')
+
+      expect(smartcrop.crop).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ ruleOfThirds: false })
+      )
+    })
+
     it('calculates focal point as percentage', async () => {
       stubImage({ width: 1000, height: 1000 })
 

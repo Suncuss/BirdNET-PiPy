@@ -1,15 +1,18 @@
-"""Bird image endpoints: Wikimedia lookups/choices and custom image uploads.
+"""Bird image endpoints: the station's photo per species, Wikimedia
+candidates/choices, and custom image uploads.
 
-HTTP shims over core.bird_image_service (fetching, caching, sidecars, file
-management). Registered on the shared ``api`` blueprint at import time.
+HTTP shims over core.bird_photo_store (which picture to show, kept on disk)
+and core.bird_image_service (lookups, sidecars, file management).
+Registered on the shared ``api`` blueprint at import time.
 """
 import os
 
-from flask import jsonify, request, send_from_directory
+from flask import jsonify, request, send_file, send_from_directory
 
 from config.settings import CUSTOM_BIRD_IMAGES_DIR
-from core.api_infra import api
-from core.api_utils import handle_api_errors, truthy_query_arg
+from core import api_infra as infra
+from core.api_infra import _run_db, api
+from core.api_utils import _resolve_species_filter, handle_api_errors
 from core.auth import require_auth, require_scope
 from core.bird_image_service import (
     ALLOWED_IMAGE_EXTENSIONS,
@@ -23,7 +26,12 @@ from core.bird_image_service import (
     _save_choice_sidecar,
     _validate_image_magic_bytes,
     fetch_wikimedia_candidates,
-    fetch_wikimedia_image,
+)
+from core.bird_photo_store import (
+    choice_title,
+    photo_candidate,
+    resolve_photo,
+    resolve_wikimedia_photo,
 )
 from core.logging_config import get_logger, log_api_request
 from core.timezone_service import local_now
@@ -39,58 +47,50 @@ def _wikimedia_error_response(payload, error):
     return resp, error.get('status', 502)
 
 
-@api.route('/api/wikimedia_image', methods=['GET'])
+def _station_has_species(species_name):
+    """Fetch photos only for species this station has detected, so a public
+    request for an arbitrary name can't make it look up and store one."""
+    def check():
+        scientific_names, common_name = _resolve_species_filter(species_name)
+        return _run_db(infra.db_manager.has_species, common_name, scientific_name=scientific_names)
+    return check
+
+
+# Versioned photo URLs (?v=<version> from /photo/info) never change content, so
+# browsers may keep them; an unversioned request revalidates every time.
+_PHOTO_IMMUTABLE_MAX_AGE = 365 * 24 * 3600
+
+
+@api.route('/api/bird/<species_name>/photo/info', methods=['GET'])
 @require_scope('public:read')
-def get_wikimedia_image():
-    species_name = request.args.get('species', '')
-    if not species_name:
-        return jsonify({'error': 'Species name is required'}), 400
+def get_bird_photo_info(species_name):
+    """Which picture the station shows for a species, with its attribution.
 
-    custom_path, _ = _get_custom_image_path(species_name)
-    has_custom = custom_path is not None
-
-    # Honor saved Wikimedia choice when sidecar is present (skip upstream fetch).
-    sidecar = _load_choice_sidecar(species_name)
-    if sidecar:
-        return jsonify({
-            'imageUrl': sidecar['imageUrl'],
-            # Legacy sidecars (schemaVersion 1) have no thumbUrl — fall back to
-            # the full imageUrl so the gallery still renders, just heavier. New
-            # saves carry a thumbUrl; re-saving a legacy choice upgrades it.
-            'thumbUrl': sidecar.get('thumbUrl') or sidecar['imageUrl'],
-            'pageUrl': sidecar['pageUrl'],
-            'authorName': sidecar.get('authorName', 'Unknown Author'),
-            'authorUrl': sidecar.get('authorUrl'),
-            'licenseType': sidecar.get('licenseType', 'Unknown License'),
-            'fileTitle': sidecar.get('fileTitle'),
-            'hasCustomImage': has_custom,
-            'source': 'sidecar',
-        })
-
-    # The gallery passes for_display_only=1: it renders the local custom image
-    # when one exists and ignores the Wikimedia metadata, so skip the upstream
-    # lookup for custom-upload species (a sidecar would have returned above).
-    # BirdDetails omits the flag because it still wants the revert-fallback data.
-    display_only = truthy_query_arg('for_display_only')
-    if display_only and has_custom:
-        return jsonify({'hasCustomImage': True}), 200
-
-    image_data, error = fetch_wikimedia_image(species_name)
-
+    `source` is custom/chosen/default/none; fetch the bytes from
+    /api/bird/<species>/photo?v=<version>. A transient Wikimedia failure is
+    an error status (503/429/502), never `none`.
+    """
+    photo, error = resolve_photo(species_name, _station_has_species(species_name))
     if error:
-        if has_custom:
-            return jsonify({'hasCustomImage': True}), 200
         return _wikimedia_error_response({'error': error['message']}, error)
+    return jsonify({k: v for k, v in photo.items() if k not in ('path', 'contentType')})
 
-    image_data['hasCustomImage'] = has_custom
-    image_data['source'] = 'wikimedia-search'
 
-    logger.debug("Wikimedia image fetched", extra={
-        'species': species_name,
-        'has_image': bool(image_data),
-        'has_custom_image': has_custom
-    })
-    return jsonify(image_data)
+@api.route('/api/bird/<species_name>/photo', methods=['GET'])
+@require_scope('public:read')
+def serve_bird_photo(species_name):
+    """The picture itself, served from the station's own copy."""
+    photo, error = resolve_photo(species_name, _station_has_species(species_name))
+    if error:
+        return _wikimedia_error_response({'error': error['message']}, error)
+    if photo['source'] == 'none':
+        return jsonify({'error': 'No photo for this species'}), 404
+    immutable = request.args.get('v') == photo['version']
+    response = send_file(photo['path'], mimetype=photo['contentType'], conditional=True)
+    response.headers['Cache-Control'] = (
+        f'public, max-age={_PHOTO_IMMUTABLE_MAX_AGE}, immutable' if immutable else 'no-cache'
+    )
+    return response
 
 
 @api.route('/api/wikimedia_image/candidates', methods=['GET'])
@@ -98,7 +98,13 @@ def get_wikimedia_image():
 @log_api_request
 @handle_api_errors
 def get_wikimedia_image_candidates():
-    """Return up to `limit` Wikimedia candidates plus the user's currently-saved choice."""
+    """Wikimedia pictures to pick from: the one currently shown first, then search hits.
+
+    `selectedFileTitle` is the owner's saved choice (None when there is none).
+    When the search fails but the current photo is known, the response is
+    200 with that photo plus `error`/`errorStatus`, so the picker can offer
+    a retry.
+    """
     species_name = request.args.get('species', '').strip()
     if not species_name:
         return jsonify({'error': 'Species name is required'}), 400
@@ -109,22 +115,26 @@ def get_wikimedia_image_candidates():
         return jsonify({'error': 'limit must be an integer'}), 400
     limit = max(1, min(limit, 20))
 
+    sidecar = _load_choice_sidecar(species_name)
+    current, _ = resolve_wikimedia_photo(species_name, choice_title(sidecar), _station_has_species(species_name))
+    current = photo_candidate(current)
     candidates, error = fetch_wikimedia_candidates(species_name, limit=limit)
+    if current:
+        candidates = [current] + [c for c in candidates if c['fileTitle'] != current['fileTitle']]
 
     custom_path, _ = _get_custom_image_path(species_name)
-    has_custom = custom_path is not None
-    sidecar = _load_choice_sidecar(species_name)
-    selected_file_title = sidecar.get('fileTitle') if sidecar else None
 
     payload = {
         'species': species_name,
         'candidates': candidates,
-        'selectedFileTitle': selected_file_title,
-        'hasCustomImage': has_custom,
+        'selectedFileTitle': choice_title(sidecar),
+        'hasCustomImage': custom_path is not None,
     }
-    if error and not candidates:
+    if error:
         payload['error'] = error['message']
-        return _wikimedia_error_response(payload, error)
+        if not candidates:
+            return _wikimedia_error_response(payload, error)
+        payload['errorStatus'] = error.get('status', 502)
     return jsonify(payload)
 
 

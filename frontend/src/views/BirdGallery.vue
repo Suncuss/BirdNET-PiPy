@@ -135,7 +135,8 @@
 <script>
 import { ref, onMounted, onActivated, onDeactivated, onUnmounted } from 'vue'
 import api from '@/services/api'
-import { getBirdImageUrl, getDefaultBirdImageUrl } from '@/services/media'
+import { getDefaultBirdImageUrl } from '@/services/media'
+import { BIRD_PHOTO_CHANGED_EVENT, fetchBirdPhoto } from '@/services/birdPhoto'
 import { useSmartCrop } from '@/composables/useSmartCrop'
 import { createRevealScheduler } from '@/utils/revealScheduler'
 import AppButton from '@/components/AppButton.vue'
@@ -175,12 +176,11 @@ export default {
     let imageLoadVersion = 0
 
     // Card images load lazily, gated by an IntersectionObserver so only cards
-    // in (or near) the viewport cost a Wikimedia lookup — Species Catalog can
+    // in (or near) the viewport cost a photo lookup — Species Catalog can
     // hold 200+ cards but only ~12 are ever on screen. Intersecting cards are
-    // queued and loaded IMAGE_CONCURRENCY at a time. This is also the only
-    // throttle on thumbnail downloads, which the browser fetches straight from
-    // Wikimedia's image CDN; the metadata lookups behind them are additionally
-    // capped by the backend across every viewer.
+    // queued and loaded IMAGE_CONCURRENCY at a time. Photos come from the
+    // station's own copy; a species seen for the first time makes the backend
+    // fetch it from Wikimedia, capped there across every viewer.
     const IMAGE_CONCURRENCY = 4
     const cardBirds = new WeakMap()  // card element -> bird (no ad-hoc DOM props)
     const loadQueue = []
@@ -191,12 +191,19 @@ export default {
     //   'loading' queued, loading, or waiting for its turn to reveal
     //             (bird.loadVersion records which tab visit queued it)
     //   'shown'   photo revealed
-    //   'none'    nothing to show (no photo, failed lookup, or broken image)
+    //   'none'    nothing to show (no photo exists, or a broken image)
+    //   'failed'  lookup failed transiently (Wikimedia busy or unreachable,
+    //             network); shown like 'none'
     // registerCard re-fires on every render, so only this decides whether a
-    // card still needs loading. A 'loading' card from an abandoned visit
-    // (stale loadVersion) is picked up again when its tab is revisited.
+    // card still needs loading. A 'loading' card from an abandoned visit, or a
+    // 'failed' one (both with a stale loadVersion), is picked up again when its
+    // tab is revisited — never within the same visit, so an outage can't turn
+    // into a retry loop.
     const needsLoad = (bird) => bird.imageState === 'idle' ||
-      (bird.imageState === 'loading' && bird.loadVersion !== imageLoadVersion)
+      ((bird.imageState === 'loading' || bird.imageState === 'failed') &&
+        bird.loadVersion !== imageLoadVersion)
+    // resolveBirdImage's result for a transient failure worth retrying later.
+    const RETRY_LATER = Symbol('retry-later')
     let imageObserver = null
     const ioSupported = typeof IntersectionObserver !== 'undefined'
 
@@ -269,35 +276,27 @@ export default {
     }
 
     // Resolve one card's image fields (lookup + focal point, which also
-    // preloads the thumbnail) without showing it — the reveal scheduler
-    // decides when. Returns null for nothing to show.
+    // preloads the photo) without showing it — the reveal scheduler decides
+    // when. Returns null for nothing to show, RETRY_LATER for a transient
+    // failure.
     const resolveBirdImage = async (bird, version) => {
       try {
-        const imageData = await fetchWikimediaImage(bird.commonName)
+        const photo = await fetchBirdPhoto(bird.commonName)
         // Skip smart-crop for a tab the user already left; its result would
         // be dropped anyway.
-        if (!imageData || version !== imageLoadVersion) return null
-
-        let fields
-        if (imageData.hasCustomImage) {
-          fields = {
-            imageUrl: getBirdImageUrl(bird.commonName),
-            hasCustomImage: true,
-            focalPoint: '50% 50%',
-          }
-        } else {
-          // Display the CDN thumbnail (500px), not the multi-MB original: the
-          // backend already returns thumbUrl, and full-size upload.wikimedia.org
-          // URLs are the ones most prone to 429s (see investigation doc).
-          const displayUrl = imageData.thumbUrl || imageData.imageUrl
-          // Calculate the focal point first — this also preloads the image
-          const focalPoint = await calculateFocalPoint(displayUrl)
-          fields = { ...imageData, imageUrl: displayUrl, focalPoint }
+        if (!photo.url || version !== imageLoadVersion) return null
+        const hasCustomImage = photo.source === 'custom'
+        return {
+          ...photo,
+          imageUrl: photo.url,
+          hasCustomImage,
+          // An owner's upload is shown as framed; Wikimedia photos are
+          // centred on the bird.
+          focalPoint: hasCustomImage ? '50% 50%' : await calculateFocalPoint(photo.url),
         }
-        return fields
       } catch (error) {
         console.error(`Error loading image for ${bird.commonName}:`, error)
-        return null
+        return RETRY_LATER
       }
     }
 
@@ -317,7 +316,12 @@ export default {
         resolveBirdImage(bird, version)
           .then(fields => {
             if (version !== imageLoadVersion) return
-            if (!fields) bird.imageState = 'none'
+            if (fields === RETRY_LATER) {
+              bird.imageState = 'failed'
+              fields = null
+            } else if (!fields) {
+              bird.imageState = 'none'
+            }
             revealScheduler.settle(ticket, fields)
           })
           .finally(() => {
@@ -457,32 +461,26 @@ export default {
       setupImageObserver(version)
     }
 
-    // Patch a single card in place when the customize-image modal applies a
-    // change, without re-fetching the API.
-    const applyImageChange = async (detail) => {
-      if (!detail?.species || !detail.imageUrl) return
-      const bird = birds.value.find(b => b.commonName === detail.species)
-      if (!bird) return
-      // Match the grid: display the thumbnail when the change is a Wikimedia
-      // choice (uploads carry no thumbUrl and fall back to their own URL).
-      const displayUrl = detail.thumbUrl || detail.imageUrl
-      const focalPoint = detail.hasCustomImage
-        ? '50% 50%'
-        : await calculateFocalPoint(displayUrl)
-      applyResolvedImage(bird, { ...detail, imageUrl: displayUrl, focalPoint })
-    }
-
+    // The customize-image modal (on the species page) changed a picture.
+    // Put that species' cards in every cached tab back to 'idle' so they
+    // resolve the new photo when next on screen.
     const onBirdImageChanged = (event) => {
-      applyImageChange(event.detail)
+      const species = event.detail?.species
+      const lists = [birds.value, ...Object.values(tabCache).map(entry => entry.birds)]
+      for (const list of lists) {
+        for (const bird of list) {
+          if (bird.commonName === species) bird.imageState = 'idle'
+        }
+      }
     }
 
     onMounted(() => {
-      window.addEventListener('bird-image:changed', onBirdImageChanged)
+      window.addEventListener(BIRD_PHOTO_CHANGED_EVENT, onBirdImageChanged)
       selectTab(selectedTab.value)
     })
 
     onUnmounted(() => {
-      window.removeEventListener('bird-image:changed', onBirdImageChanged)
+      window.removeEventListener(BIRD_PHOTO_CHANGED_EVENT, onBirdImageChanged)
       teardownImageObserver()
       cancelPendingImageLoads()
     })
@@ -503,20 +501,6 @@ export default {
 
     const formatDate = (date) => {
       return date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
-    }
-
-    const fetchWikimediaImage = async (speciesName) => {
-      try {
-        // for_display_only: the gallery only needs hasCustomImage / image URLs,
-        // so the backend can skip the Wikimedia lookup for custom-upload species.
-        const { data } = await api.get('/wikimedia_image', {
-          params: { species: speciesName, for_display_only: 1 }
-        })
-        return data
-      } catch (error) {
-        console.error(`Error fetching Wikimedia image for ${speciesName}:`, error)
-        return null
-      }
     }
 
     return {

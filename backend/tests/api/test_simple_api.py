@@ -313,57 +313,6 @@ class TestSimpleAPI:
         assert response.status_code == 400
         assert 'Invalid sighting type' in response.get_json()['error']
 
-    def test_wikimedia_endpoints(self):
-        """Test Wikimedia image fetching."""
-        with tempfile.TemporaryDirectory() as tmpdir:
-            with patch('core.auth.AUTH_CONFIG_DIR', tmpdir), \
-                 patch('core.auth.AUTH_CONFIG_FILE', os.path.join(tmpdir, 'auth.json')), \
-                 patch('core.auth.RESET_PASSWORD_FILE', os.path.join(tmpdir, 'RESET_PASSWORD')), \
-                 patch('core.db.DatabaseManager') as MockDB, \
-                 patch('core.api.requests.get') as mock_get:
-
-                mock_db_instance = Mock()
-                MockDB.return_value = mock_db_instance
-
-                from core.api import create_app
-                app, _ = create_app()
-                client = app.test_client()
-
-                # Mock successful Wikimedia API response
-                mock_response = Mock()
-                mock_response.status_code = 200
-                mock_response.json.return_value = {
-                    'query': {
-                        'search': [{'title': 'File:Robin.jpg'}],
-                        'pages': {
-                            '123': {
-                                'title': 'File:Robin.jpg',
-                                'imageinfo': [{
-                                    'url': 'https://upload.wikimedia.org/robin.jpg',
-                                    'extmetadata': {
-                                        'LicenseShortName': {'value': 'CC BY-SA'},
-                                        'Artist': {'value': 'John Doe'},
-                                        'LicenseUrl': {'value': 'https://creativecommons.org/licenses/by-sa/4.0'}
-                                    }
-                                }]
-                            }
-                        }
-                    }
-                }
-                mock_get.return_value = mock_response
-
-                response = client.get('/api/wikimedia_image?species=American%20Robin')
-                assert response.status_code == 200
-                data = response.get_json()
-                assert 'imageUrl' in data
-                assert data['imageUrl'] == 'https://upload.wikimedia.org/robin.jpg'
-                assert 'licenseType' in data
-                assert 'authorName' in data
-
-                # Test missing species parameter
-                response = client.get('/api/wikimedia_image')
-                assert response.status_code == 400
-
     def test_settings_endpoints(self, api_client):
         """Read and save a supported setting against the actual settings file."""
         response = api_client.get('/api/settings')

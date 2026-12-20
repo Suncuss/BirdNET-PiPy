@@ -1,9 +1,11 @@
-import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
+import { mount, flushPromises, RouterLinkStub, enableAutoUnmount } from '@vue/test-utils'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { ref, defineComponent, nextTick } from 'vue'
 import BirdGallery from '@/views/BirdGallery.vue'
 import { getDefaultBirdImageUrl } from '@/services/media'
+import { API_BASE } from '@/services/baseUrl'
 import { deferred } from '../helpers/deferred'
+import { httpError } from '../helpers/httpError'
 
 // happy-dom ships a no-op IntersectionObserver (observe() never fires). Replace
 // it with one that reports every observed element as immediately intersecting,
@@ -27,9 +29,10 @@ vi.mock('@/services/api', () => ({
 }))
 
 // Mock useSmartCrop composable
+const mockCalculateFocalPoint = vi.hoisted(() => vi.fn(() => Promise.resolve('50% 50%')))
 vi.mock('@/composables/useSmartCrop', () => ({
   useSmartCrop: () => ({
-    calculateFocalPoint: vi.fn().mockResolvedValue('50% 50%'),
+    calculateFocalPoint: mockCalculateFocalPoint,
     useFocalPoint: () => ({
       focalPoint: { value: '50% 50%' },
       isReady: { value: true },
@@ -38,12 +41,42 @@ vi.mock('@/composables/useSmartCrop', () => ({
   })
 }))
 
+// GET /bird/<name>/photo/info — the photo lookup behind every card.
+const isPhotoInfo = (url) => url.endsWith('/photo/info')
+const speciesOf = (url) => decodeURIComponent(url.split('/')[2])
+const photoInfo = (overrides = {}) => ({
+  data: {
+    source: 'default',
+    version: '1',
+    hasSavedChoice: false,
+    fileTitle: 'File:Bird.jpg',
+    pageUrl: 'https://commons.wikimedia.org/wiki/File:Bird.jpg',
+    authorName: 'Photographer',
+    authorUrl: '#',
+    licenseType: 'CC',
+    ...overrides
+  }
+})
+// The station-served photo URL a card shows for that info.
+const photoSrc = (name, version = '1') => `${API_BASE}/bird/${encodeURIComponent(name)}/photo?v=${version}`
+const lookupsFor = (name) => mockApi.get.mock.calls.filter(
+  ([url]) => isPhotoInfo(url) && speciesOf(url) === name
+).length
+
 // The card's visible image: the photo layer once revealed, else the
 // illustration underneath it.
 const shownImage = (wrapper) => {
   const photo = wrapper.find('.bird-card img.gallery-reveal')
   return photo.exists() ? photo : wrapper.find('.bird-card img')
 }
+
+const announcePhotoChange = (species) => {
+  window.dispatchEvent(new CustomEvent('bird-image:changed', { detail: { species } }))
+}
+
+// Unmount after each test: a gallery left mounted keeps its window listener
+// and would answer later tests' bird-image:changed events.
+enableAutoUnmount(afterEach)
 
 const mountGallery = () => mount(BirdGallery, {
   global: {
@@ -72,15 +105,12 @@ describe('BirdGallery', () => {
           ]
         })
       }
-      if (url === '/wikimedia_image') {
-        return Promise.resolve({
-          data: {
-            imageUrl: '/sparrow.jpg',
-            authorName: 'Jane Doe',
-            authorUrl: 'https://example.com',
-            licenseType: 'CC BY-SA 4.0'
-          }
-        })
+      if (isPhotoInfo(url)) {
+        return Promise.resolve(photoInfo({
+          authorName: 'Jane Doe',
+          authorUrl: 'https://example.com',
+          licenseType: 'CC BY-SA 4.0'
+        }))
       }
       return Promise.resolve({ data: [] })
     })
@@ -89,10 +119,11 @@ describe('BirdGallery', () => {
     await flushPromises()
 
     expect(mockApi.get).toHaveBeenCalledWith('/sightings/unique', { params: { date: expect.any(String) } })
-    expect(mockApi.get).toHaveBeenCalledWith('/wikimedia_image', { params: { species: 'Sparrow', for_display_only: 1 } })
+    expect(mockApi.get).toHaveBeenCalledWith('/bird/Sparrow/photo/info', expect.anything())
     expect(wrapper.text()).toContain('Sparrow')
     expect(wrapper.text()).toContain('Passer domesticus')
     expect(wrapper.text()).toContain('Photo by')
+    expect(wrapper.text()).toContain('Jane Doe')
   })
 
   it('switches tab to fetch frequent sightings', async () => {
@@ -104,10 +135,8 @@ describe('BirdGallery', () => {
           ]
         })
       }
-      if (url === '/wikimedia_image') {
-        return Promise.resolve({
-          data: { imageUrl: '/bird.jpg', authorName: 'Photographer', authorUrl: '#', licenseType: 'CC' }
-        })
+      if (isPhotoInfo(url)) {
+        return Promise.resolve(photoInfo())
       }
       if (url === '/sightings' && config?.params?.type === 'frequent') {
         return Promise.resolve({
@@ -146,10 +175,8 @@ describe('BirdGallery', () => {
           ]
         })
       }
-      if (url === '/wikimedia_image') {
-        return Promise.resolve({
-          data: { imageUrl: '/bird.jpg', authorName: 'Photographer', authorUrl: '#', licenseType: 'CC' }
-        })
+      if (isPhotoInfo(url)) {
+        return Promise.resolve(photoInfo())
       }
       return Promise.resolve({ data: [] })
     })
@@ -161,9 +188,13 @@ describe('BirdGallery', () => {
     await flushPromises()
 
     expect(mockApi.get).toHaveBeenCalledWith('/species/all')
-    // N+1 collapsed: last_detected comes from /species/all, no /bird/<name> calls
-    const birdDetailCalls = mockApi.get.mock.calls.filter(c => c[0].startsWith('/bird/'))
+    // N+1 collapsed: last_detected comes from /species/all, no /bird/<name>
+    // detail calls (only the card's photo lookup).
+    const birdDetailCalls = mockApi.get.mock.calls.filter(
+      ([url]) => url.startsWith('/bird/') && !isPhotoInfo(url)
+    )
     expect(birdDetailCalls).toHaveLength(0)
+    expect(lookupsFor('Blue Jay')).toBe(1)
     expect(wrapper.text()).toContain('Blue Jay')
     expect(wrapper.text()).not.toContain('Detection info available in details')
   })
@@ -185,10 +216,8 @@ describe('BirdGallery', () => {
           ]
         })
       }
-      if (url === '/wikimedia_image') {
-        return Promise.resolve({
-          data: { imageUrl: '/bird.jpg', authorName: 'P', authorUrl: '#', licenseType: 'CC' }
-        })
+      if (isPhotoInfo(url)) {
+        return Promise.resolve(photoInfo({ authorName: 'P' }))
       }
       return Promise.resolve({ data: [] })
     })
@@ -221,8 +250,8 @@ describe('BirdGallery', () => {
           data: [{ id: 2, common_name: 'Blue Jay', scientific_name: 'Cyanocitta cristata', timestamp: '2024-08-02T10:00:00Z' }]
         })
       }
-      if (url === '/wikimedia_image') {
-        return Promise.resolve({ data: { imageUrl: '/bird.jpg', authorName: 'P', authorUrl: '#', licenseType: 'CC' } })
+      if (isPhotoInfo(url)) {
+        return Promise.resolve(photoInfo({ authorName: 'P' }))
       }
       return Promise.resolve({ data: [] })
     })
@@ -234,18 +263,20 @@ describe('BirdGallery', () => {
     await flushPromises()
     const callsAfterFirstVisit = mockApi.get.mock.calls.filter(c => c[0] === '/sightings').length
 
-    // Switch away and back — the cached 'frequent' tab must not refetch.
+    // Switch away and back — the cached 'frequent' tab must not refetch,
+    // and its already-shown card must not look its photo up again.
     await wrapper.vm.selectTab('recent')
     await flushPromises()
     await wrapper.vm.selectTab('frequent')
     await flushPromises()
 
     expect(mockApi.get.mock.calls.filter(c => c[0] === '/sightings').length).toBe(callsAfterFirstVisit)
+    expect(lookupsFor('Blue Jay')).toBe(1)
     expect(wrapper.text()).toContain('Blue Jay')
   })
 
   it('resumes image loading when returning to a tab abandoned mid-load', async () => {
-    const wikimediaResolvers = []
+    const photoResolvers = []
     mockApi.get.mockImplementation((url, config) => {
       if (url === '/sightings/unique') {
         return Promise.resolve({ data: [] })
@@ -255,9 +286,9 @@ describe('BirdGallery', () => {
           data: [{ id: 1, common_name: 'Blue Jay', scientific_name: 'Cyanocitta cristata', timestamp: '2024-08-02T10:00:00Z' }]
         })
       }
-      if (url === '/wikimedia_image') {
-        // Hand the test control over when each image lookup resolves.
-        return new Promise(resolve => { wikimediaResolvers.push(resolve) })
+      if (isPhotoInfo(url)) {
+        // Hand the test control over when each photo lookup resolves.
+        return new Promise(resolve => { photoResolvers.push(resolve) })
       }
       return Promise.resolve({ data: [] })
     })
@@ -265,27 +296,23 @@ describe('BirdGallery', () => {
     const wrapper = mountGallery()
     await flushPromises()
 
-    // Visit 'frequent' — its image lookup is now pending.
+    // Visit 'frequent' — its photo lookup is now pending.
     await wrapper.vm.selectTab('frequent')
     await flushPromises()
-    expect(wikimediaResolvers).toHaveLength(1)
+    expect(photoResolvers).toHaveLength(1)
 
     // Switch away, then let the now-stale lookup resolve — it must be discarded.
     await wrapper.vm.selectTab('recent')
     await flushPromises()
-    wikimediaResolvers[0]({
-      data: { imageUrl: '/jay.jpg', authorName: 'StalePhotographer', authorUrl: '#', licenseType: 'CC' }
-    })
+    photoResolvers[0](photoInfo({ authorName: 'StalePhotographer' }))
     await flushPromises()
     expect(wrapper.text()).not.toContain('StalePhotographer')
 
     // Return to the cached tab — image loading must resume for the placeholder card.
     await wrapper.vm.selectTab('frequent')
     await flushPromises()
-    expect(wikimediaResolvers).toHaveLength(2)
-    wikimediaResolvers[1]({
-      data: { imageUrl: '/jay.jpg', authorName: 'FreshPhotographer', authorUrl: '#', licenseType: 'CC' }
-    })
+    expect(photoResolvers).toHaveLength(2)
+    photoResolvers[1](photoInfo({ authorName: 'FreshPhotographer' }))
     await flushPromises()
 
     expect(wrapper.text()).toContain('FreshPhotographer')
@@ -295,7 +322,7 @@ describe('BirdGallery', () => {
     // Mirrors keep-alive reactivation: onActivated calls selectTab(currentTab)
     // while birds.value is already === the cached array. The fresh-cached path
     // must still re-render + re-observe, or placeholders never resume loading.
-    const wikiResolvers = []
+    const photoResolvers = []
     mockApi.get.mockImplementation((url, config) => {
       if (url === '/sightings/unique') return Promise.resolve({ data: [] })
       if (url === '/sightings' && config?.params?.type === 'frequent') {
@@ -303,7 +330,7 @@ describe('BirdGallery', () => {
           data: [{ id: 1, common_name: 'Blue Jay', scientific_name: 'Cyanocitta cristata', timestamp: '2024-08-02T10:00:00Z' }]
         })
       }
-      if (url === '/wikimedia_image') return new Promise(resolve => { wikiResolvers.push(resolve) })
+      if (isPhotoInfo(url)) return new Promise(resolve => { photoResolvers.push(resolve) })
       return Promise.resolve({ data: [] })
     })
 
@@ -313,7 +340,7 @@ describe('BirdGallery', () => {
     // First visit: Blue Jay's lookup is in flight, card on the placeholder.
     await wrapper.vm.selectTab('frequent')
     await flushPromises()
-    expect(wikiResolvers).toHaveLength(1)
+    expect(photoResolvers).toHaveLength(1)
 
     // Re-select the SAME tab (still fresh in cache) — birds.value is already
     // the cached array. With the fix this re-renders + re-observes the card.
@@ -322,10 +349,84 @@ describe('BirdGallery', () => {
 
     // Unblock the original (now-stale) lookup so the serial queue advances to
     // the re-observed card; without the fix nothing was re-queued.
-    wikiResolvers[0]({ data: { imageUrl: '/jay.jpg', thumbUrl: '/jay_t.jpg', authorName: 'A', authorUrl: '#', licenseType: 'CC' } })
+    photoResolvers[0](photoInfo({ authorName: 'A' }))
     await flushPromises()
 
-    expect(wikiResolvers.length).toBe(2)  // the placeholder card was re-fetched
+    expect(photoResolvers.length).toBe(2)  // the placeholder card was re-fetched
+  })
+
+  describe('failed lookups', () => {
+    // Two species on 'frequent'; the test sets each one's lookup outcome:
+    // an HTTP status to fail with, or 'none' for a species with no photo.
+    let outcome
+
+    beforeEach(() => {
+      outcome = {}
+      mockApi.get.mockImplementation((url) => {
+        if (url === '/sightings/unique') return Promise.resolve({ data: [] })
+        if (url === '/sightings') {
+          return Promise.resolve({
+            data: ['Blue Jay', 'Robin'].map((name, i) => ({
+              id: i, common_name: name, scientific_name: name, timestamp: '2024-08-02T10:00:00Z'
+            }))
+          })
+        }
+        if (isPhotoInfo(url)) {
+          const result = outcome[speciesOf(url)]
+          if (result === 'none') return Promise.resolve({ data: { source: 'none', hasSavedChoice: false } })
+          if (result) return Promise.reject(httpError(result))
+          return Promise.resolve(photoInfo({ authorName: 'A' }))
+        }
+        return Promise.resolve({ data: [] })
+      })
+    })
+
+    // Any failed lookup is temporary (Wikimedia busy or unreachable, network).
+    it.each([503, 429, 502])('retries a card whose lookup failed (%i) on the next visit, not within the same one', async (status) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      outcome['Blue Jay'] = status
+      const wrapper = mountGallery()
+      await flushPromises()
+      await wrapper.vm.selectTab('frequent')
+      await flushPromises()
+
+      // On the illustration, no sheen, and the other card's reveal re-render
+      // did not trigger another lookup.
+      const card = wrapper.findAll('.bird-card')[0]
+      expect(card.find('img.gallery-reveal').exists()).toBe(false)
+      expect(card.find('.gallery-sheen').exists()).toBe(false)
+      expect(lookupsFor('Blue Jay')).toBe(1)
+
+      delete outcome['Blue Jay']
+      await wrapper.vm.selectTab('recent')
+      await flushPromises()
+      await wrapper.vm.selectTab('frequent')
+      await flushPromises()
+
+      expect(lookupsFor('Blue Jay')).toBe(2)
+      expect(wrapper.findAll('.bird-card')[0].find('img.gallery-reveal').exists()).toBe(true)
+    })
+
+    it('does not retry a species with no photo, within a visit or on the next one', async () => {
+      outcome['Blue Jay'] = 'none'
+      const wrapper = mountGallery()
+      await flushPromises()
+      await wrapper.vm.selectTab('frequent')
+      await flushPromises()
+
+      // Robin's reveal re-rendered every card; Blue Jay stays settled.
+      const card = wrapper.findAll('.bird-card')[0]
+      expect(card.find('img.gallery-reveal').exists()).toBe(false)
+      expect(card.find('.gallery-sheen').exists()).toBe(false)
+      expect(lookupsFor('Blue Jay')).toBe(1)
+
+      await wrapper.vm.selectTab('recent')
+      await flushPromises()
+      await wrapper.vm.selectTab('frequent')
+      await flushPromises()
+
+      expect(lookupsFor('Blue Jay')).toBe(1)
+    })
   })
 
   it('shows empty state when no birds are returned', async () => {
@@ -342,7 +443,7 @@ describe('BirdGallery', () => {
     expect(wrapper.text()).toContain('No birds to display yet.')
   })
 
-  it('shows custom image label when bird has custom image', async () => {
+  it('shows a custom upload framed as-is, with the custom image label', async () => {
     mockApi.get.mockImplementation((url) => {
       if (url === '/sightings/unique') {
         return Promise.resolve({
@@ -351,16 +452,8 @@ describe('BirdGallery', () => {
           ]
         })
       }
-      if (url === '/wikimedia_image') {
-        return Promise.resolve({
-          data: {
-            imageUrl: '/sparrow.jpg',
-            authorName: 'Jane Doe',
-            authorUrl: 'https://example.com',
-            licenseType: 'CC BY-SA 4.0',
-            hasCustomImage: true
-          }
-        })
+      if (isPhotoInfo(url)) {
+        return Promise.resolve({ data: { source: 'custom', version: 'u7', hasSavedChoice: false } })
       }
       return Promise.resolve({ data: [] })
     })
@@ -370,27 +463,31 @@ describe('BirdGallery', () => {
 
     expect(wrapper.text()).toContain('Custom image')
     expect(wrapper.text()).not.toContain('Photo by')
+    const img = shownImage(wrapper)
+    expect(img.attributes('src')).toBe(photoSrc('Sparrow', 'u7'))
+    expect(img.attributes('style')).toContain('object-position: 50% 50%')
+    // No smart-crop for an owner's upload.
+    expect(mockCalculateFocalPoint).not.toHaveBeenCalled()
   })
 
-  it('shows wikimedia attribution when bird has no custom image', async () => {
+  it('shows the station-served Wikimedia photo, smart-cropped, with attribution', async () => {
+    mockCalculateFocalPoint.mockResolvedValueOnce('30% 70%')
     mockApi.get.mockImplementation((url) => {
       if (url === '/sightings/unique') {
         return Promise.resolve({
           data: [
-            { id: 1, common_name: 'Sparrow', scientific_name: 'Passer domesticus', timestamp: '2024-08-01T12:00:00Z' }
+            { id: 1, common_name: 'House Sparrow', scientific_name: 'Passer domesticus', timestamp: '2024-08-01T12:00:00Z' }
           ]
         })
       }
-      if (url === '/wikimedia_image') {
-        return Promise.resolve({
-          data: {
-            imageUrl: '/sparrow.jpg',
-            authorName: 'Jane Doe',
-            authorUrl: 'https://example.com',
-            licenseType: 'CC BY-SA 4.0',
-            hasCustomImage: false
-          }
-        })
+      if (isPhotoInfo(url)) {
+        return Promise.resolve(photoInfo({
+          source: 'chosen',
+          version: '3',
+          authorName: 'Jane Doe',
+          authorUrl: 'https://example.com',
+          licenseType: 'CC BY-SA 4.0'
+        }))
       }
       return Promise.resolve({ data: [] })
     })
@@ -400,54 +497,11 @@ describe('BirdGallery', () => {
 
     expect(wrapper.text()).toContain('Photo by')
     expect(wrapper.text()).toContain('Jane Doe')
-  })
-
-  it('displays the Wikimedia thumbnail, not the full-resolution original', async () => {
-    mockApi.get.mockImplementation((url) => {
-      if (url === '/sightings/unique') {
-        return Promise.resolve({
-          data: [{ id: 1, common_name: 'Sparrow', scientific_name: 'Passer domesticus', timestamp: '2024-08-01T12:00:00Z' }]
-        })
-      }
-      if (url === '/wikimedia_image') {
-        return Promise.resolve({
-          data: {
-            imageUrl: 'https://upload.wikimedia.org/full/sparrow.jpg',
-            thumbUrl: 'https://upload.wikimedia.org/thumb/sparrow_400.jpg',
-            authorName: 'Jane Doe', authorUrl: '#', licenseType: 'CC BY-SA 4.0'
-          }
-        })
-      }
-      return Promise.resolve({ data: [] })
-    })
-
-    const wrapper = mountGallery()
-    await flushPromises()
-
+    expect(wrapper.text()).toContain('Licensed under CC BY-SA 4.0')
     const img = shownImage(wrapper)
-    expect(img.attributes('src')).toBe('https://upload.wikimedia.org/thumb/sparrow_400.jpg')
-  })
-
-  it('falls back to imageUrl when the response carries no thumbUrl', async () => {
-    mockApi.get.mockImplementation((url) => {
-      if (url === '/sightings/unique') {
-        return Promise.resolve({
-          data: [{ id: 1, common_name: 'Sparrow', scientific_name: 'Passer domesticus', timestamp: '2024-08-01T12:00:00Z' }]
-        })
-      }
-      if (url === '/wikimedia_image') {
-        return Promise.resolve({
-          data: { imageUrl: 'https://upload.wikimedia.org/full/sparrow.jpg', authorName: 'Jane', authorUrl: '#', licenseType: 'CC' }
-        })
-      }
-      return Promise.resolve({ data: [] })
-    })
-
-    const wrapper = mountGallery()
-    await flushPromises()
-
-    const img = shownImage(wrapper)
-    expect(img.attributes('src')).toBe('https://upload.wikimedia.org/full/sparrow.jpg')
+    expect(img.attributes('src')).toBe(photoSrc('House Sparrow', '3'))
+    expect(mockCalculateFocalPoint).toHaveBeenCalledWith(photoSrc('House Sparrow', '3'))
+    expect(img.attributes('style')).toContain('object-position: 30% 70%')
   })
 
   it('does not fetch images for cards that never intersect the viewport', async () => {
@@ -463,8 +517,8 @@ describe('BirdGallery', () => {
           data: [{ id: 1, common_name: 'Sparrow', scientific_name: 'Passer domesticus', timestamp: '2024-08-01T12:00:00Z' }]
         })
       }
-      if (url === '/wikimedia_image') {
-        return Promise.resolve({ data: { imageUrl: '/s.jpg', thumbUrl: '/t.jpg', authorName: 'J', authorUrl: '#', licenseType: 'CC' } })
+      if (isPhotoInfo(url)) {
+        return Promise.resolve(photoInfo({ authorName: 'J' }))
       }
       return Promise.resolve({ data: [] })
     })
@@ -472,8 +526,8 @@ describe('BirdGallery', () => {
     const wrapper = mountGallery()
     await flushPromises()
 
-    const wikiCalls = mockApi.get.mock.calls.filter(c => c[0] === '/wikimedia_image')
-    expect(wikiCalls).toHaveLength(0)
+    const photoCalls = mockApi.get.mock.calls.filter(([url]) => isPhotoInfo(url))
+    expect(photoCalls).toHaveLength(0)
     // The card still renders — just on the placeholder until it scrolls in.
     expect(wrapper.text()).toContain('Sparrow')
     const img = shownImage(wrapper)
@@ -487,10 +541,8 @@ describe('BirdGallery', () => {
           data: [{ id: 1, common_name: 'Sparrow', scientific_name: 'Passer domesticus', timestamp: '2024-08-01T12:00:00Z' }]
         })
       }
-      if (url === '/wikimedia_image') {
-        return Promise.resolve({
-          data: { imageUrl: '/broken.jpg', thumbUrl: '/broken_thumb.jpg', authorName: 'J', authorUrl: '#', licenseType: 'CC' }
-        })
+      if (isPhotoInfo(url)) {
+        return Promise.resolve(photoInfo({ authorName: 'J' }))
       }
       return Promise.resolve({ data: [] })
     })
@@ -499,12 +551,14 @@ describe('BirdGallery', () => {
     await flushPromises()
 
     const img = shownImage(wrapper)
-    expect(img.attributes('src')).toBe('/broken_thumb.jpg')
+    expect(img.attributes('src')).toBe(photoSrc('Sparrow'))
 
     await img.trigger('error')
     await flushPromises()
 
     expect(shownImage(wrapper).attributes('src')).toBe(getDefaultBirdImageUrl())
+    // A broken image is never retried within the visit.
+    expect(lookupsFor('Sparrow')).toBe(1)
   })
 
   it('does not re-fetch outgoing-tab cards when switching away mid-load', async () => {
@@ -518,17 +572,15 @@ describe('BirdGallery', () => {
       }
       // Species Catalog load is held open so we stay inside selectTab('all')'s await.
       if (url === '/species/all') return new Promise(resolve => { resolveAll = () => resolve({ data: [] }) })
-      // Cardinal's image lookup is held open so its card stays on the placeholder.
-      if (url === '/wikimedia_image') return new Promise(resolve => { resolveCardinal = resolve })
+      // Cardinal's photo lookup is held open so its card stays on the placeholder.
+      if (isPhotoInfo(url)) return new Promise(resolve => { resolveCardinal = resolve })
       return Promise.resolve({ data: [] })
     })
 
     const wrapper = mountGallery()
     await flushPromises()
 
-    const cardinalCalls = () => mockApi.get.mock.calls.filter(
-      c => c[0] === '/wikimedia_image' && c[1]?.params?.species === 'Northern Cardinal'
-    ).length
+    const cardinalCalls = () => lookupsFor('Northern Cardinal')
 
     // Visit 'frequent' — Cardinal's lookup is now in flight, card on placeholder.
     await wrapper.vm.selectTab('frequent')
@@ -545,7 +597,7 @@ describe('BirdGallery', () => {
     // Resolve Cardinal's original (now-stale) lookup. The stale-version guard
     // drops it; without the fix, a duplicate would have been queued under the
     // 'all' version and would now fire a second fetch.
-    resolveCardinal({ data: { imageUrl: '/card.jpg', thumbUrl: '/card_t.jpg', authorName: 'B', authorUrl: '#', licenseType: 'CC' } })
+    resolveCardinal(photoInfo({ authorName: 'B' }))
     await flushPromises()
 
     expect(cardinalCalls()).toBe(1)
@@ -554,76 +606,124 @@ describe('BirdGallery', () => {
     await flushPromises()
   })
 
-  it('live-patches a card to the thumbnail when a Wikimedia choice is applied', async () => {
-    mockApi.get.mockImplementation((url) => {
-      if (url === '/sightings/unique') {
-        return Promise.resolve({
-          data: [{ id: 1, common_name: 'Sparrow', scientific_name: 'Passer domesticus', timestamp: '2024-08-01T12:00:00Z' }]
-        })
+  describe('photo changed elsewhere (bird-image:changed)', () => {
+    // Per-species photo version the lookup currently answers with.
+    let versions
+
+    // Let lookups finish and every staggered reveal play out.
+    const settle = async () => {
+      for (let i = 0; i < 3; i++) {
+        await flushPromises()
+        vi.advanceTimersByTime(500)
       }
-      if (url === '/wikimedia_image') {
-        return Promise.resolve({ data: { imageUrl: '/orig.jpg', thumbUrl: '/orig_t.jpg', authorName: 'X', authorUrl: '#', licenseType: 'CC' } })
-      }
-      return Promise.resolve({ data: [] })
+      await flushPromises()
+    }
+
+    afterEach(() => {
+      vi.useRealTimers()
     })
 
-    const wrapper = mountGallery()
-    await flushPromises()
-
-    // The customize-image modal broadcasts this when a choice is applied.
-    window.dispatchEvent(new CustomEvent('bird-image:changed', {
-      detail: {
-        species: 'Sparrow', kind: 'wikimedia', hasCustomImage: false,
-        imageUrl: 'https://upload.wikimedia.org/new_full.jpg',
-        thumbUrl: 'https://upload.wikimedia.org/thumb/new_400.jpg',
-        authorName: 'New', authorUrl: '#', licenseType: 'CC'
-      }
-    }))
-    await flushPromises()
-
-    const img = shownImage(wrapper)
-    expect(img.attributes('src')).toBe('https://upload.wikimedia.org/thumb/new_400.jpg')
-  })
-
-  it('re-enables error fallback after a new image is applied to an errored card', async () => {
-    mockApi.get.mockImplementation((url) => {
-      if (url === '/sightings/unique') {
-        return Promise.resolve({
-          data: [{ id: 1, common_name: 'Sparrow', scientific_name: 'Passer domesticus', timestamp: '2024-08-01T12:00:00Z' }]
-        })
-      }
-      if (url === '/wikimedia_image') {
-        return Promise.resolve({ data: { imageUrl: '/orig.jpg', thumbUrl: '/orig_t.jpg', authorName: 'X', authorUrl: '#', licenseType: 'CC' } })
-      }
-      return Promise.resolve({ data: [] })
+    beforeEach(() => {
+      vi.useFakeTimers()
+      versions = { Sparrow: '1', Robin: '1', 'Blue Jay': '1' }
+      mockApi.get.mockImplementation((url, config) => {
+        if (url === '/sightings/unique') {
+          return Promise.resolve({
+            data: ['Sparrow', 'Robin'].map((name, i) => ({
+              id: i, common_name: name, scientific_name: name, timestamp: '2024-08-01T12:00:00Z'
+            }))
+          })
+        }
+        if (url === '/sightings' && config?.params?.type === 'frequent') {
+          return Promise.resolve({
+            data: ['Blue Jay', 'Sparrow'].map((name, i) => ({
+              id: i, common_name: name, scientific_name: name, timestamp: '2024-08-02T10:00:00Z'
+            }))
+          })
+        }
+        if (isPhotoInfo(url)) {
+          const name = speciesOf(url)
+          return Promise.resolve(photoInfo({ version: versions[name], authorName: `${name} v${versions[name]}` }))
+        }
+        return Promise.resolve({ data: [] })
+      })
     })
 
-    const wrapper = mountGallery()
-    await flushPromises()
-    const img = () => shownImage(wrapper)
+    const cardFor = (wrapper, name) => wrapper.findAll('.bird-card').find(c => c.text().includes(name))
 
-    // First image fails → falls back to the placeholder (imageError set).
-    await img().trigger('error')
-    await flushPromises()
-    expect(img().attributes('src')).toBe(getDefaultBirdImageUrl())
+    it('re-resolves the named species\' card on screen, and only that one', async () => {
+      const wrapper = mountGallery()
+      await settle()
+      expect(cardFor(wrapper, 'Sparrow').find('img.gallery-reveal').attributes('src')).toBe(photoSrc('Sparrow', '1'))
 
-    // Apply a new image via the modal broadcast.
-    window.dispatchEvent(new CustomEvent('bird-image:changed', {
-      detail: {
-        species: 'Sparrow', kind: 'wikimedia', hasCustomImage: false,
-        imageUrl: 'https://upload.wikimedia.org/new_full.jpg',
-        thumbUrl: 'https://upload.wikimedia.org/thumb/new_400.jpg',
-        authorName: 'New', authorUrl: '#', licenseType: 'CC'
-      }
-    }))
-    await flushPromises()
-    expect(img().attributes('src')).toBe('https://upload.wikimedia.org/thumb/new_400.jpg')
+      versions.Sparrow = '2'
+      announcePhotoChange('Sparrow')
+      await settle()
 
-    // If the new image also fails, the fallback must fire again — which only
-    // happens if applyImageChange cleared the prior imageError flag.
-    await img().trigger('error')
-    await flushPromises()
-    expect(img().attributes('src')).toBe(getDefaultBirdImageUrl())
+      expect(lookupsFor('Sparrow')).toBe(2)
+      expect(lookupsFor('Robin')).toBe(1)
+      expect(cardFor(wrapper, 'Sparrow').find('img.gallery-reveal').attributes('src')).toBe(photoSrc('Sparrow', '2'))
+      expect(wrapper.text()).toContain('Sparrow v2')
+    })
+
+    it('re-resolves the species in a cached tab on the next visit to it', async () => {
+      const wrapper = mountGallery()
+      await settle()
+      await wrapper.vm.selectTab('frequent')
+      await settle()
+      await wrapper.vm.selectTab('recent')
+      await settle()
+      expect(lookupsFor('Blue Jay')).toBe(1)
+
+      // Changed while the 'frequent' tab is cached but not shown.
+      versions['Blue Jay'] = '5'
+      announcePhotoChange('Blue Jay')
+      await settle()
+
+      await wrapper.vm.selectTab('frequent')
+      await settle()
+
+      expect(lookupsFor('Blue Jay')).toBe(2)
+      expect(cardFor(wrapper, 'Blue Jay').find('img.gallery-reveal').attributes('src')).toBe(photoSrc('Blue Jay', '5'))
+      // The other cached card, unchanged, is not looked up again.
+      // Sparrow's cards in both tabs were looked up once each, never again.
+      expect(lookupsFor('Sparrow')).toBe(2)
+    })
+
+    it('ignores the event for a species not in the gallery', async () => {
+      const wrapper = mountGallery()
+      await settle()
+
+      announcePhotoChange('Northern Cardinal')
+      await settle()
+
+      expect(lookupsFor('Sparrow')).toBe(1)
+      expect(lookupsFor('Robin')).toBe(1)
+      expect(lookupsFor('Northern Cardinal')).toBe(0)
+      expect(wrapper.findAll('img.gallery-reveal')).toHaveLength(2)
+    })
+
+    it('re-enables error fallback after a new photo is applied to an errored card', async () => {
+      const wrapper = mountGallery()
+      await settle()
+      const sparrowImg = () => cardFor(wrapper, 'Sparrow').find('img.gallery-reveal')
+
+      // First image fails → falls back to the illustration.
+      await sparrowImg().trigger('error')
+      await settle()
+      expect(sparrowImg().exists()).toBe(false)
+
+      // A new photo is applied: the errored card resolves it.
+      versions.Sparrow = '2'
+      announcePhotoChange('Sparrow')
+      await settle()
+      expect(sparrowImg().attributes('src')).toBe(photoSrc('Sparrow', '2'))
+
+      // If the new image also fails, the fallback must fire again.
+      await sparrowImg().trigger('error')
+      await settle()
+      expect(sparrowImg().exists()).toBe(false)
+    })
   })
 
   describe('parallel loading and ordered reveal', () => {
@@ -632,16 +732,16 @@ describe('BirdGallery', () => {
 
     beforeEach(() => {
       pending = {}
-      mockApi.get.mockImplementation((url, config) => {
+      mockApi.get.mockImplementation((url) => {
         if (url === '/sightings/unique') {
           return Promise.resolve({
             data: species.map((name, i) => ({ id: i, common_name: name, scientific_name: name, timestamp: '2024-08-01T12:00:00Z' }))
           })
         }
-        if (url === '/wikimedia_image') {
+        if (isPhotoInfo(url)) {
           // Hold every lookup open so the test controls completion order.
-          pending[config.params.species] = deferred()
-          return pending[config.params.species].promise
+          pending[speciesOf(url)] = deferred()
+          return pending[speciesOf(url)].promise
         }
         return Promise.resolve({ data: [] })
       })
@@ -651,7 +751,7 @@ describe('BirdGallery', () => {
       vi.useRealTimers()
     })
 
-    const photo = (name) => ({ data: { imageUrl: `/${name}.jpg`, thumbUrl: `/${name}_t.jpg`, authorName: name, authorUrl: '#', licenseType: 'CC' } })
+    const photo = (name) => photoInfo({ version: name, authorName: name })
     const cardPhoto = (wrapper, i) => wrapper.findAll('.bird-card')[i].find('img.gallery-reveal')
 
     it('loads up to four cards at once', async () => {
@@ -675,11 +775,11 @@ describe('BirdGallery', () => {
 
       pending.A.resolve(photo('A'))
       await flushPromises()
-      expect(cardPhoto(wrapper, 0).attributes('src')).toBe('/A_t.jpg')
+      expect(cardPhoto(wrapper, 0).attributes('src')).toBe(photoSrc('A', 'A'))
 
       vi.advanceTimersByTime(100)  // one reveal gap
       await flushPromises()
-      expect(cardPhoto(wrapper, 1).attributes('src')).toBe('/B_t.jpg')
+      expect(cardPhoto(wrapper, 1).attributes('src')).toBe(photoSrc('B', 'B'))
     })
 
     it('shows the loading sheen until a card settles, and stops it when there is no photo', async () => {
@@ -688,7 +788,7 @@ describe('BirdGallery', () => {
       const sheen = (i) => wrapper.findAll('.bird-card')[i].find('.gallery-sheen')
       expect(sheen(0).exists()).toBe(true)
 
-      pending.A.resolve({ data: null })
+      pending.A.resolve({ data: { source: 'none', hasSavedChoice: false } })
       await flushPromises()
       expect(sheen(0).exists()).toBe(false)
       expect(cardPhoto(wrapper, 0).exists()).toBe(false)  // stays on the illustration
@@ -697,9 +797,6 @@ describe('BirdGallery', () => {
       // not be re-observed and looked up again.
       pending.B.resolve(photo('B'))
       await flushPromises()
-      const lookupsFor = (name) => mockApi.get.mock.calls.filter(
-        c => c[0] === '/wikimedia_image' && c[1]?.params?.species === name
-      ).length
       expect(lookupsFor('A')).toBe(1)
     })
   })
@@ -737,10 +834,8 @@ describe('BirdGallery', () => {
             data: [{ id: 1, common_name: 'Sparrow', scientific_name: 'Passer domesticus', timestamp: '2024-08-01T12:00:00Z' }]
           })
         }
-        if (url === '/wikimedia_image') {
-          return Promise.resolve({
-            data: { imageUrl: '/sparrow.jpg', authorName: 'Doe', authorUrl: '#', licenseType: 'CC' }
-          })
+        if (isPhotoInfo(url)) {
+          return Promise.resolve(photoInfo({ authorName: 'Doe' }))
         }
         return Promise.resolve({ data: [] })
       })

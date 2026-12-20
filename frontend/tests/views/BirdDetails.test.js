@@ -7,7 +7,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import BirdDetails from '@/views/BirdDetails.vue'
 import { useTimeFormat } from '@/composables/useTimeFormat'
 import { useAuth } from '@/composables/useAuth'
+import { getDefaultBirdImageUrl } from '@/services/media'
+import { API_BASE } from '@/services/baseUrl'
 import { deferred } from '../helpers/deferred'
+import { httpError } from '../helpers/httpError'
 
 enableAutoUnmount(afterEach)
 
@@ -82,14 +85,20 @@ const mockBirdDetails = {
   peak_activity_time: '06:00'
 }
 
-const mockImageData = {
-  imageUrl: '/robin.jpg',
+// GET /bird/<name>/photo/info for a species showing its default Wikimedia photo.
+const mockPhotoInfo = {
+  source: 'default',
+  version: '1',
+  hasSavedChoice: false,
+  fileTitle: 'File:Robin.jpg',
   pageUrl: 'https://commons.wikimedia.org/wiki/File:Robin.jpg',
   authorName: 'John Doe',
   authorUrl: 'https://example.com/john',
-  licenseType: 'CC BY-SA',
-  hasCustomImage: false
+  licenseType: 'CC BY-SA'
 }
+
+// Matched before any generic '/bird/' handler: the info URL also contains it.
+const isPhotoInfo = (url) => url.endsWith('/photo/info')
 
 // Each recording carries common_name (the endpoint preserves it) — the per-card
 // player builds its detail-page link from it.
@@ -131,6 +140,9 @@ describe('BirdDetails Recordings Section', () => {
 
     // Setup default API mock responses
     mockApi.get.mockImplementation((url) => {
+      if (isPhotoInfo(url)) {
+        return Promise.resolve({ data: mockPhotoInfo })
+      }
       if (url.includes('/bird/') && url.includes('/recordings')) {
         return Promise.resolve({ data: mockRecordings })
       }
@@ -139,9 +151,6 @@ describe('BirdDetails Recordings Section', () => {
       }
       if (url.includes('/bird/')) {
         return Promise.resolve({ data: mockBirdDetails })
-      }
-      if (url.includes('/wikimedia_image')) {
-        return Promise.resolve({ data: mockImageData })
       }
       return Promise.resolve({ data: {} })
     })
@@ -319,6 +328,9 @@ describe('BirdDetails Recordings Section', () => {
 
   it('shows empty state when no recordings', async () => {
     mockApi.get.mockImplementation((url) => {
+      if (isPhotoInfo(url)) {
+        return Promise.resolve({ data: mockPhotoInfo })
+      }
       if (url.includes('/recordings')) {
         return Promise.resolve({ data: [] })
       }
@@ -327,9 +339,6 @@ describe('BirdDetails Recordings Section', () => {
       }
       if (url.includes('/bird/')) {
         return Promise.resolve({ data: mockBirdDetails })
-      }
-      if (url.includes('/wikimedia_image')) {
-        return Promise.resolve({ data: mockImageData })
       }
       return Promise.resolve({ data: {} })
     })
@@ -342,6 +351,9 @@ describe('BirdDetails Recordings Section', () => {
 
   it('does not show pagination when 4 or fewer recordings', async () => {
     mockApi.get.mockImplementation((url) => {
+      if (isPhotoInfo(url)) {
+        return Promise.resolve({ data: mockPhotoInfo })
+      }
       if (url.includes('/recordings')) {
         return Promise.resolve({ data: mockRecordings.slice(0, 4) }) // Only 4 recordings
       }
@@ -350,9 +362,6 @@ describe('BirdDetails Recordings Section', () => {
       }
       if (url.includes('/bird/')) {
         return Promise.resolve({ data: mockBirdDetails })
-      }
-      if (url.includes('/wikimedia_image')) {
-        return Promise.resolve({ data: mockImageData })
       }
       return Promise.resolve({ data: {} })
     })
@@ -375,16 +384,16 @@ describe('BirdDetails Recordings Section', () => {
 describe('BirdDetails Loading vs Empty States', () => {
   // Wire api.get with per-endpoint overrides; any omitted endpoint falls back
   // to the standard fixture.
-  const setupApi = ({ recordings, distribution, image } = {}) => {
+  const setupApi = ({ recordings, distribution, photo } = {}) => {
     mockApi.get.mockImplementation((url) => {
+      if (isPhotoInfo(url)) {
+        return photo ?? Promise.resolve({ data: mockPhotoInfo })
+      }
       if (url.includes('/recordings')) {
         return recordings ?? Promise.resolve({ data: mockRecordings })
       }
       if (url.includes('/detection_distribution')) {
         return distribution ?? Promise.resolve({ data: mockDistribution })
-      }
-      if (url.includes('/wikimedia_image')) {
-        return image ?? Promise.resolve({ data: mockImageData })
       }
       if (url.includes('/bird/')) {
         return Promise.resolve({ data: mockBirdDetails })
@@ -539,14 +548,14 @@ describe('BirdDetails Loading vs Empty States', () => {
 describe('BirdDetails Chart Resize', () => {
   const setupApi = () => {
     mockApi.get.mockImplementation((url) => {
+      if (isPhotoInfo(url)) {
+        return Promise.resolve({ data: mockPhotoInfo })
+      }
       if (url.includes('/recordings')) {
         return Promise.resolve({ data: mockRecordings })
       }
       if (url.includes('/detection_distribution')) {
         return Promise.resolve({ data: mockDistribution })
-      }
-      if (url.includes('/wikimedia_image')) {
-        return Promise.resolve({ data: mockImageData })
       }
       if (url.includes('/bird/')) {
         return Promise.resolve({ data: mockBirdDetails })
@@ -615,6 +624,31 @@ describe('BirdDetails Chart Resize', () => {
 })
 
 describe('BirdDetails Custom Image', () => {
+  // `photo` answers each GET /bird/<name>/photo/info in turn (the last one repeats).
+  const setupApi = (...photos) => {
+    let lookups = 0
+    mockApi.get.mockImplementation((url) => {
+      if (isPhotoInfo(url)) {
+        const photo = photos[Math.min(lookups++, photos.length - 1)]
+        return photo instanceof Error ? Promise.reject(photo) : Promise.resolve({ data: photo })
+      }
+      if (url.includes('/bird/') && url.includes('/recordings')) {
+        return Promise.resolve({ data: [] })
+      }
+      if (url.includes('/bird/') && url.includes('/detection_distribution')) {
+        return Promise.resolve({ data: { labels: [], data: [] } })
+      }
+      if (url.includes('/bird/')) {
+        return Promise.resolve({ data: mockBirdDetails })
+      }
+      return Promise.resolve({ data: {} })
+    })
+  }
+  const customPhoto = { source: 'custom', version: 'u1', hasSavedChoice: false }
+  const photoInfoCalls = () => mockApi.get.mock.calls.filter(([url]) => isPhotoInfo(url))
+  const shownSrc = (wrapper) => wrapper.find('img[alt="Amsel"]').attributes('src')
+  const modalProps = (wrapper) => wrapper.findComponent({ name: 'BirdImageModal' }).props()
+
   beforeEach(() => {
     vi.clearAllMocks()
   })
@@ -623,71 +657,80 @@ describe('BirdDetails Custom Image', () => {
     vi.restoreAllMocks()
   })
 
-  it('shows wikimedia image and attribution when no custom image', async () => {
-    mockApi.get.mockImplementation((url) => {
-      if (url.includes('/bird/') && url.includes('/recordings')) {
-        return Promise.resolve({ data: [] })
-      }
-      if (url.includes('/bird/') && url.includes('/detection_distribution')) {
-        return Promise.resolve({ data: { labels: [], data: [] } })
-      }
-      if (url.includes('/bird/')) {
-        return Promise.resolve({ data: mockBirdDetails })
-      }
-      if (url.includes('/wikimedia_image')) {
-        return Promise.resolve({ data: { ...mockImageData, hasCustomImage: false } })
-      }
-      return Promise.resolve({ data: {} })
-    })
+  it('loads the photo info after the species details and shows Wikimedia attribution', async () => {
+    setupApi(mockPhotoInfo)
 
     const wrapper = mountComponent()
     await flushPromises()
 
+    const urls = mockApi.get.mock.calls.map(([url]) => url)
+    const detailsAt = urls.indexOf('/bird/American Robin')
+    const photoAt = urls.indexOf('/bird/American%20Robin/photo/info')
+    expect(detailsAt).toBeGreaterThanOrEqual(0)
+    expect(photoAt).toBeGreaterThan(detailsAt)
+    expect(photoInfoCalls()).toHaveLength(1)
+
+    expect(shownSrc(wrapper)).toBe(`${API_BASE}/bird/American%20Robin/photo?v=1`)
+    expect(wrapper.find(`a[href="${mockPhotoInfo.pageUrl}"]`).exists()).toBe(true)
     expect(wrapper.text()).toContain('Photo by')
     expect(wrapper.text()).toContain('John Doe')
+    expect(wrapper.text()).toContain('licensed under CC BY-SA')
     expect(wrapper.text()).not.toContain('Custom image')
   })
 
-  it('shows custom image label when hasCustomImage is true', async () => {
-    mockApi.get.mockImplementation((url) => {
-      if (url.includes('/bird/') && url.includes('/recordings')) {
-        return Promise.resolve({ data: [] })
-      }
-      if (url.includes('/bird/') && url.includes('/detection_distribution')) {
-        return Promise.resolve({ data: { labels: [], data: [] } })
-      }
-      if (url.includes('/bird/')) {
-        return Promise.resolve({ data: mockBirdDetails })
-      }
-      if (url.includes('/wikimedia_image')) {
-        return Promise.resolve({ data: { ...mockImageData, hasCustomImage: true } })
-      }
-      return Promise.resolve({ data: {} })
-    })
+  it('shows custom image label when the photo is a custom upload', async () => {
+    setupApi(customPhoto)
 
     const wrapper = mountComponent()
     await flushPromises()
 
+    expect(shownSrc(wrapper)).toBe(`${API_BASE}/bird/American%20Robin/photo?v=u1`)
     expect(wrapper.text()).toContain('Custom image')
     expect(wrapper.text()).toContain('Revert to default')
+    expect(wrapper.text()).not.toContain('Photo by')
+  })
+
+  it('shows "No photo available" and the illustration when the species has no photo', async () => {
+    setupApi({ source: 'none', hasSavedChoice: false })
+
+    const wrapper = mountComponent()
+    await flushPromises()
+
+    expect(shownSrc(wrapper)).toBe(getDefaultBirdImageUrl())
+    expect(wrapper.text()).toContain('No photo available')
+    expect(wrapper.text()).not.toContain('Photo by')
+  })
+
+  it('shows the illustration without a credit line when the photo lookup fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    setupApi(httpError(503))
+
+    const wrapper = mountComponent()
+    await flushPromises()
+
+    expect(shownSrc(wrapper)).toBe(getDefaultBirdImageUrl())
+    // A busy lookup is not "no photo".
+    expect(wrapper.text()).not.toContain('No photo available')
+    expect(wrapper.text()).not.toContain('Photo by')
+  })
+
+  it('falls back to the illustration when the photo itself fails to load', async () => {
+    setupApi(mockPhotoInfo)
+
+    const wrapper = mountComponent()
+    await flushPromises()
+
+    await wrapper.find('img[alt="Amsel"]').trigger('error')
+    await flushPromises()
+
+    expect(shownSrc(wrapper)).toBe(getDefaultBirdImageUrl())
+    // No link-rot fallback request any more: the station serves its own copy.
+    expect(photoInfoCalls()).toHaveLength(1)
+    expect(mockApi.get.mock.calls.some(([url]) => url.includes('wikimedia_image'))).toBe(false)
   })
 
   it('renders the customize-image cog button (no inline upload control)', async () => {
-    mockApi.get.mockImplementation((url) => {
-      if (url.includes('/bird/') && url.includes('/recordings')) {
-        return Promise.resolve({ data: [] })
-      }
-      if (url.includes('/bird/') && url.includes('/detection_distribution')) {
-        return Promise.resolve({ data: { labels: [], data: [] } })
-      }
-      if (url.includes('/bird/')) {
-        return Promise.resolve({ data: mockBirdDetails })
-      }
-      if (url.includes('/wikimedia_image')) {
-        return Promise.resolve({ data: { ...mockImageData, hasCustomImage: false } })
-      }
-      return Promise.resolve({ data: {} })
-    })
+    setupApi(mockPhotoInfo)
 
     const wrapper = mountComponent()
     await flushPromises()
@@ -700,23 +743,9 @@ describe('BirdDetails Custom Image', () => {
     expect(wrapper.find('input[type="file"]').exists()).toBe(false)
   })
 
-  it('reverts to wikimedia on delete', async () => {
-    mockApi.get.mockImplementation((url) => {
-      if (url.includes('/bird/') && url.includes('/recordings')) {
-        return Promise.resolve({ data: [] })
-      }
-      if (url.includes('/bird/') && url.includes('/detection_distribution')) {
-        return Promise.resolve({ data: { labels: [], data: [] } })
-      }
-      if (url.includes('/bird/')) {
-        return Promise.resolve({ data: mockBirdDetails })
-      }
-      if (url.includes('/wikimedia_image')) {
-        return Promise.resolve({ data: { ...mockImageData, hasCustomImage: true } })
-      }
-      return Promise.resolve({ data: {} })
-    })
-    mockApi.delete.mockResolvedValue({ data: { hasCustomImage: false } })
+  it('reverts to default: deletes the upload, then re-fetches the photo info', async () => {
+    setupApi(customPhoto, mockPhotoInfo)
+    mockApi.delete.mockResolvedValue({ data: {} })
 
     const wrapper = mountComponent()
     await flushPromises()
@@ -730,11 +759,89 @@ describe('BirdDetails Custom Image', () => {
     await revertButton.trigger('click')
     await flushPromises()
 
-    // Should have called delete API
-    expect(mockApi.delete).toHaveBeenCalledWith('/bird/American Robin/image')
+    expect(mockApi.delete).toHaveBeenCalledWith('/bird/American%20Robin/image')
+    expect(photoInfoCalls()).toHaveLength(2)
+    expect(mockApi.delete.mock.invocationCallOrder[0])
+      .toBeLessThan(mockApi.get.mock.invocationCallOrder.at(-1))
 
-    // Should now show wikimedia attribution
+    // Should now show the Wikimedia photo and its attribution
+    expect(shownSrc(wrapper)).toBe(`${API_BASE}/bird/American%20Robin/photo?v=1`)
     expect(wrapper.text()).toContain('Photo by')
+    expect(wrapper.text()).not.toContain('Custom image')
+  })
+
+  it('tells other views (the cached gallery) after reverting an upload', async () => {
+    setupApi(customPhoto, mockPhotoInfo)
+    mockApi.delete.mockResolvedValue({ data: {} })
+    const announced = vi.fn()
+    window.addEventListener('bird-image:changed', announced)
+
+    const wrapper = mountComponent()
+    await flushPromises()
+    await wrapper.findAll('button').find(btn => btn.text().includes('Revert')).trigger('click')
+    await flushPromises()
+    window.removeEventListener('bird-image:changed', announced)
+
+    expect(announced).toHaveBeenCalledTimes(1)
+    expect(announced.mock.calls[0][0].detail).toEqual({ species: 'American Robin' })
+  })
+
+  it('drops the old photo when reloading it after a change fails', async () => {
+    setupApi(customPhoto, httpError(503))
+    mockApi.delete.mockResolvedValue({ data: {} })
+
+    const wrapper = mountComponent()
+    await flushPromises()
+    expect(wrapper.text()).toContain('Custom image')
+
+    await wrapper.findAll('button').find(btn => btn.text().includes('Revert')).trigger('click')
+    await flushPromises()
+
+    // Not the deleted upload or its controls: the illustration, until a later visit.
+    expect(wrapper.text()).not.toContain('Custom image')
+    expect(wrapper.text()).not.toContain('Revert to default')
+    expect(shownSrc(wrapper)).toBe(getDefaultBirdImageUrl())
+  })
+
+  it('passes the custom-image and saved-choice state to the modal', async () => {
+    setupApi({ ...mockPhotoInfo, source: 'chosen', hasSavedChoice: true, fileTitle: 'File:Chosen.jpg' })
+
+    const wrapper = mountComponent()
+    await flushPromises()
+
+    expect(modalProps(wrapper)).toMatchObject({
+      speciesName: 'American Robin',
+      hasCustomImage: false,
+      hasSavedChoice: true,
+      selectedFileTitle: 'File:Chosen.jpg'
+    })
+  })
+
+  it('tells the modal there is no saved choice for the default photo', async () => {
+    setupApi(mockPhotoInfo)
+
+    const wrapper = mountComponent()
+    await flushPromises()
+
+    expect(modalProps(wrapper)).toMatchObject({
+      hasCustomImage: false,
+      hasSavedChoice: false,
+      selectedFileTitle: 'File:Robin.jpg'
+    })
+  })
+
+  it('reloads the photo when the modal applies a change', async () => {
+    setupApi(mockPhotoInfo, { ...mockPhotoInfo, source: 'chosen', version: '2', hasSavedChoice: true })
+
+    const wrapper = mountComponent()
+    await flushPromises()
+
+    wrapper.findComponent({ name: 'BirdImageModal' }).vm.$emit('applied')
+    await flushPromises()
+
+    expect(photoInfoCalls()).toHaveLength(2)
+    expect(shownSrc(wrapper)).toBe(`${API_BASE}/bird/American%20Robin/photo?v=2`)
+    expect(modalProps(wrapper).hasSavedChoice).toBe(true)
   })
 })
 
@@ -744,14 +851,14 @@ describe('BirdDetails Most Activity Time formatting', () => {
   // preference, exactly like Dashboard's "Most Active Hour".
   const setupApi = (details = mockBirdDetails) => {
     mockApi.get.mockImplementation((url) => {
+      if (isPhotoInfo(url)) {
+        return Promise.resolve({ data: mockPhotoInfo })
+      }
       if (url.includes('/recordings')) {
         return Promise.resolve({ data: [] })
       }
       if (url.includes('/detection_distribution')) {
         return Promise.resolve({ data: { labels: [], data: [] } })
-      }
-      if (url.includes('/wikimedia_image')) {
-        return Promise.resolve({ data: mockImageData })
       }
       if (url.includes('/bird/')) {
         return Promise.resolve({ data: details })

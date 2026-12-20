@@ -192,6 +192,30 @@
               >
             </div>
 
+            <div
+              v-if="!loadingCandidates && (showSearchRetry || canUseDefault)"
+              class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-500"
+            >
+              <span v-if="showSearchRetry">
+                {{ loadError }}
+                <button
+                  type="button"
+                  class="text-blue-600 hover:underline"
+                  @click="loadCandidates"
+                >
+                  Retry
+                </button>
+              </span>
+              <button
+                v-if="canUseDefault"
+                type="button"
+                class="text-blue-600 hover:underline"
+                @click="markReset"
+              >
+                Use the default photo
+              </button>
+            </div>
+
             <!-- Attribution / status preview -->
             <div class="mt-4 min-h-[2.5rem] text-sm text-gray-600">
               <p
@@ -216,7 +240,9 @@
                 v-else-if="selectedKind === 'reset'"
                 class="text-gray-500"
               >
-                Will remove your custom image and revert to the default Wikimedia search result.
+                {{ hasCustomImage
+                  ? 'Will remove your custom image and saved choice, and show the default Wikimedia photo.'
+                  : 'Will clear your saved choice and show the default Wikimedia photo.' }}
               </p>
               <p
                 v-else-if="selectedKind === 'upload' && pendingFile"
@@ -270,6 +296,7 @@ import CloseIcon from '@/components/icons/CloseIcon.vue'
 import { useAuth } from '@/composables/useAuth'
 import { useModalDismiss } from '@/composables/useModalDismiss'
 import { getBirdImageUrl } from '@/services/media'
+import { announceBirdPhotoChange } from '@/services/birdPhoto'
 import { formatBytes } from '@/utils/format'
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
@@ -282,6 +309,9 @@ export default {
     isVisible: { type: Boolean, default: false },
     speciesName: { type: String, required: true },
     hasCustomImage: { type: Boolean, default: false },
+    // Whether the owner saved a Wikimedia choice (what 'reset' would clear).
+    hasSavedChoice: { type: Boolean, default: false },
+    // The Wikimedia photo currently shown (saved choice or default).
     selectedFileTitle: { type: String, default: null }
   },
   emits: ['close', 'applied'],
@@ -313,7 +343,16 @@ export default {
       `${getBirdImageUrl(props.speciesName)}?t=${customImageCacheBust.value}`
     )
 
-    const isUploadSelected = computed(() => selectedKind.value === 'upload' || selectedKind.value === 'reset')
+    const isUploadSelected = computed(() =>
+      selectedKind.value === 'upload' || (selectedKind.value === 'reset' && props.hasCustomImage))
+
+    // A saved Wikimedia choice without an upload: the upload tile's remove
+    // button isn't there, so offer the way back to the default separately.
+    // A failed search that still returned the current photo.
+    const showSearchRetry = computed(() => !!loadError.value && visibleCandidates.value.length > 0)
+
+    const canUseDefault = computed(() =>
+      props.hasSavedChoice && !props.hasCustomImage && !pendingFile.value && selectedKind.value !== 'reset')
 
     const uploadTileClass = computed(() => {
       if (props.hasCustomImage || pendingFile.value) {
@@ -347,14 +386,13 @@ export default {
       }
     }
 
-    const formatLoadError = (err) => {
-      // Backend wraps Wikimedia's HTTPError as `Error fetching Wikimedia image: 429 ...`
-      // — surface a friendlier ask-and-retry instead of the raw upstream text.
-      const apiMessage = err?.response?.data?.error || ''
-      if (apiMessage.includes('429') || apiMessage.includes('Too Many Requests')) {
-        return 'Wikimedia is temporarily rate-limiting requests. Please wait a moment and try again.'
+    const formatLoadError = (status, message) => {
+      // Busy or rate-limited Wikimedia is temporary: ask for a retry instead of
+      // showing the raw upstream text.
+      if (status === 429 || status === 503) {
+        return 'Wikimedia is busy right now. Please wait a moment and try again.'
       }
-      return apiMessage || 'Could not load candidates from Wikimedia.'
+      return message || 'Could not load candidates from Wikimedia.'
     }
 
     const loadCandidates = async () => {
@@ -366,10 +404,16 @@ export default {
         })
         candidates.value = Array.isArray(data?.candidates) ? data.candidates : []
         hiddenTitles.value = new Set()
-        lastLoadedSpecies.value = props.speciesName
+        if (data?.error) {
+          // Search failed but the current photo came back: show it, and
+          // search again next time the picker opens.
+          loadError.value = formatLoadError(data.errorStatus, data.error)
+        } else {
+          lastLoadedSpecies.value = props.speciesName
+        }
         initialSelection()
       } catch (err) {
-        loadError.value = formatLoadError(err)
+        loadError.value = formatLoadError(err?.response?.status, err?.response?.data?.error)
         candidates.value = []
       } finally {
         loadingCandidates.value = false
@@ -476,7 +520,7 @@ export default {
         return props.hasCustomImage || c.fileTitle !== props.selectedFileTitle
       }
       if (selectedKind.value === 'upload') return !!pendingFile.value
-      if (selectedKind.value === 'reset') return props.hasCustomImage || !!props.selectedFileTitle
+      if (selectedKind.value === 'reset') return props.hasCustomImage || props.hasSavedChoice
       return false
     })
 
@@ -509,29 +553,6 @@ export default {
       return true
     }
 
-    // Other views (e.g. BirdGallery) listen for this so they can patch in place
-    // without re-fetching the species — the modal already knows the new state.
-    const broadcastChange = (detail) => {
-      window.dispatchEvent(new CustomEvent('bird-image:changed', { detail }))
-    }
-
-    // Wikimedia-sourced broadcast (used by 'wikimedia' apply and 'reset' apply, which
-    // both display a Wikimedia candidate post-apply). For 'reset', `source` is
-    // visibleCandidates[0] (top-of-search, what the backend will serve once the sidecar
-    // is gone); we pass fileTitle=null so consumers know nothing is "saved" anymore.
-    const broadcastWikimedia = (kind, source) => broadcastChange({
-      species: props.speciesName,
-      kind,
-      hasCustomImage: false,
-      imageUrl: source?.imageUrl,
-      thumbUrl: source?.thumbUrl,
-      pageUrl: source?.pageUrl,
-      authorName: source?.authorName,
-      authorUrl: source?.authorUrl,
-      licenseType: source?.licenseType,
-      fileTitle: kind === 'reset' ? null : (source?.fileTitle ?? null)
-    })
-
     const onApply = async () => {
       if (!canApply.value || isApplying.value) return
       if (!requireAuth()) return
@@ -557,20 +578,11 @@ export default {
               if (err?.response?.status !== 404) throw err
             }
           }
-          emit('applied', { kind: 'wikimedia', candidate })
-          broadcastWikimedia('wikimedia', candidate)
         } else if (selectedKind.value === 'upload') {
           const formData = new FormData()
           formData.append('file', pendingFile.value)
           await api.post(`/bird/${encodeURIComponent(props.speciesName)}/image`, formData, {
             headers: { 'Content-Type': 'multipart/form-data' }
-          })
-          emit('applied', { kind: 'upload', hasCustomImage: true })
-          broadcastChange({
-            species: props.speciesName,
-            kind: 'upload',
-            hasCustomImage: true,
-            imageUrl: `${getBirdImageUrl(props.speciesName)}?t=${Date.now()}`
           })
         } else if (selectedKind.value === 'reset') {
           const ignore404 = (p) => p.catch((err) => {
@@ -581,9 +593,11 @@ export default {
             ignore404(api.delete(`/bird/${encodeURIComponent(props.speciesName)}/image`)),
             ignore404(api.delete(`/bird/${encodeURIComponent(props.speciesName)}/wikimedia_choice`))
           ])
-          emit('applied', { kind: 'reset', hasCustomImage: false })
-          broadcastWikimedia('reset', visibleCandidates.value[0] || null)
         }
+        emit('applied')
+        // Other views showing this species (e.g. the keep-alive'd gallery)
+        // re-resolve its picture.
+        announceBirdPhotoChange(props.speciesName)
         emit('close')
       } catch (err) {
         formError.value = err?.response?.data?.error || 'Could not save your choice. Please try again.'
@@ -615,6 +629,8 @@ export default {
       onUploadTileClick,
       onFilePicked,
       markReset,
+      canUseDefault,
+      showSearchRetry,
       onCandidateImageError,
       requestDismiss,
       onApply,

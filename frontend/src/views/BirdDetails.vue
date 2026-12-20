@@ -17,27 +17,28 @@
         >
           <template v-if="hasCustomImage">
             <img
-              :src="customImageSrc"
+              :src="photoUrl"
               :alt="birdDetails.display_common_name || birdDetails.common_name"
               class="absolute inset-0 w-full h-full object-cover"
               style="object-position: 50% 50%"
+              @error="onPhotoError"
             >
           </template>
           <template v-else>
             <a
-              :href="birdImageData.pageUrl"
+              :href="photo?.pageUrl || undefined"
               target="_blank"
               rel="noopener noreferrer"
               class="block w-full h-full cursor-pointer"
               :title="`View ${birdDetails.display_common_name || birdDetails.common_name} on Wikimedia Commons`"
             >
               <img
-                :src="birdImageData.imageUrl"
+                :src="photoUrl"
                 :alt="birdDetails.display_common_name || birdDetails.common_name"
                 class="absolute inset-0 w-full h-full object-cover transition-[opacity,transform] duration-200 hover:scale-110"
                 :class="{ 'opacity-0': !imageReady, 'opacity-100': imageReady }"
                 :style="{ objectPosition: imageFocalPoint }"
-                @error="onWikimediaImageError"
+                @error="onPhotoError"
               >
             </a>
           </template>
@@ -77,18 +78,26 @@
               </button>
             </div>
           </template>
-          <template v-else>
-            <p class="flex items-baseline">
-              <span class="shrink-0">Photo by&nbsp;</span>
-              <a
-                :href="birdImageData.authorUrl"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="text-blue-600 underline truncate min-w-0"
-              >{{ birdImageData.authorName }}</a>
-              <span class="shrink-0">,&nbsp;licensed under {{ birdImageData.licenseType }}</span>
-            </p>
-          </template>
+          <p
+            v-else-if="photo?.authorName"
+            class="flex items-baseline"
+          >
+            <span class="shrink-0">Photo by&nbsp;</span>
+            <a
+              :href="photo.authorUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-blue-600 underline truncate min-w-0"
+            >{{ photo.authorName }}</a>
+            <span class="shrink-0">,&nbsp;licensed under {{ photo.licenseType }}</span>
+          </p>
+          <p v-else-if="photo?.source === 'none'">
+            No photo available
+          </p>
+          <!-- Holds the panel's height while the photo loads (or failed). -->
+          <p v-else>
+            &nbsp;
+          </p>
         </div>
         <div class="p-6 space-y-2">
           <p><span class="font-semibold text-gray-700">Total Detections:</span> {{ totalVisits }}</p>
@@ -318,9 +327,10 @@
       :is-visible="imageModalOpen"
       :species-name="birdDetails.common_name"
       :has-custom-image="hasCustomImage"
-      :selected-file-title="selectedFileTitle"
+      :has-saved-choice="Boolean(photo?.hasSavedChoice)"
+      :selected-file-title="photo?.fileTitle ?? null"
       @close="imageModalOpen = false"
-      @applied="onImageApplied"
+      @applied="loadPhoto"
     />
   </div>
 </template>
@@ -342,12 +352,8 @@ import { useChartColors } from '@/composables/useChartColors'
 import { useSmartCrop } from '@/composables/useSmartCrop'
 import { useTimeFormat } from '@/composables/useTimeFormat'
 import api from '@/services/api'
-import {
-  getBirdImageUrl,
-  getDefaultBirdImageUrl,
-  getSpectrogramUrl,
-  isDefaultBirdImageUrl
-} from '@/services/media'
+import { announceBirdPhotoChange, fetchBirdPhoto } from '@/services/birdPhoto'
+import { getDefaultBirdImageUrl, getSpectrogramUrl } from '@/services/media'
 
 export default {
   name: 'BirdDetails',
@@ -380,19 +386,12 @@ export default {
     const isLoadingRecordings = ref(true)
     const selectedSpectrogramUrl = ref(null)
 
-    const hasCustomImage = ref(false)
-    const customImageSrc = ref(getBirdImageUrl(route.params.name))
-    const selectedFileTitle = ref(null)
+    // The species' picture (see fetchBirdPhoto). null while loading or when
+    // the lookup failed: the illustration shows, with no credit line.
+    const photo = ref(null)
+    const hasCustomImage = computed(() => photo.value?.source === 'custom')
+    const photoUrl = computed(() => photo.value?.url || getDefaultBirdImageUrl())
     const imageModalOpen = ref(false)
-    const wikimediaRetried = ref(false)
-
-    const birdImageData = ref({
-      imageUrl: getDefaultBirdImageUrl(),
-      pageUrl: '',
-      authorName: 'N/A',
-      authorUrl: '',
-      licenseType: 'N/A'
-    })
 
 	    const openSpectrogram = (filename, sig) => {
 	      selectedSpectrogramUrl.value = getSpectrogramUrl(filename, sig)
@@ -514,32 +513,12 @@ export default {
         return
       }
 
-      // Independent of the wikimedia fetch below: a slow image lookup can't
+      // Independent of the photo fetch below: a slow photo lookup can't
       // strand these loading states.
       fetchRecordings()
       updateChart()
 
-      try {
-        const { data: imageData } = await api.get('/wikimedia_image', {
-          params: { species: birdDetails.value.common_name }
-        })
-
-        // Always store wikimedia data for revert fallback
-        if (imageData.imageUrl) {
-          birdImageData.value = imageData
-          wikimediaRetried.value = false
-        }
-        selectedFileTitle.value = imageData.fileTitle ?? null
-
-        if (imageData.hasCustomImage) {
-          hasCustomImage.value = true
-        } else {
-          // Calculate focal point for smart cropping
-          await updateFocalPoint(imageData.imageUrl)
-        }
-      } catch (error) {
-        console.error('Error fetching bird image:', error)
-      }
+      await loadPhoto()
     }
 
     // Fetch recordings with current sort option
@@ -746,86 +725,42 @@ export default {
       imageModalOpen.value = true
     }
 
-    const refreshWikimediaImage = async () => {
-      const { data: imageData } = await api.get('/wikimedia_image', {
-        params: { species: birdDetails.value.common_name }
-      })
-      if (imageData.imageUrl) {
-        birdImageData.value = imageData
-        wikimediaRetried.value = false
-      }
-      selectedFileTitle.value = imageData.fileTitle ?? null
-      if (!isDefaultBirdImageUrl(imageData.imageUrl)) {
-        await updateFocalPoint(imageData.imageUrl)
-      }
-    }
-
-    const onImageApplied = async (payload) => {
-      if (payload.kind === 'upload') {
-        hasCustomImage.value = true
-        customImageSrc.value = `${getBirdImageUrl(route.params.name)}?t=${Date.now()}`
-        return
-      }
-      if (payload.kind === 'wikimedia') {
-        hasCustomImage.value = false
-        birdImageData.value = {
-          imageUrl: payload.candidate.imageUrl,
-          pageUrl: payload.candidate.pageUrl,
-          authorName: payload.candidate.authorName,
-          authorUrl: payload.candidate.authorUrl,
-          licenseType: payload.candidate.licenseType
-        }
-        selectedFileTitle.value = payload.candidate.fileTitle
-        wikimediaRetried.value = false
-        await updateFocalPoint(payload.candidate.imageUrl)
-        return
-      }
-      if (payload.kind === 'reset') {
-        hasCustomImage.value = false
-        await refreshWikimediaImage()
-      }
-    }
-
-    const onWikimediaImageError = async () => {
-      // Link rot fallback: if a saved Wikimedia URL goes 404, silently swap to top-of-search.
-      // The stale sidecar persists until the user re-opens the modal and picks again.
-      if (wikimediaRetried.value || !birdDetails.value) return
-      wikimediaRetried.value = true
+    // (Re)load the picture, e.g. after the customize-image modal changed it.
+    const loadPhoto = async () => {
       try {
-        const { data } = await api.get('/wikimedia_image/candidates', {
-          params: { species: birdDetails.value.common_name, limit: 1 }
-        })
-        const top = Array.isArray(data?.candidates) ? data.candidates[0] : null
-        if (top && top.imageUrl !== birdImageData.value.imageUrl) {
-          birdImageData.value = {
-            imageUrl: top.imageUrl,
-            pageUrl: top.pageUrl,
-            authorName: top.authorName,
-            authorUrl: top.authorUrl,
-            licenseType: top.licenseType
-          }
-          await updateFocalPoint(top.imageUrl)
-        }
-      } catch (err) {
-        console.error('Wikimedia fallback failed:', err)
+        photo.value = await fetchBirdPhoto(birdDetails.value.common_name)
+      } catch (error) {
+        // Don't keep showing a picture (or upload controls) the station may
+        // no longer have; fall back to the illustration.
+        photo.value = null
+        console.error('Error fetching bird photo:', error)
+        return
       }
+      // Centre a Wikimedia photo on the bird (an upload shows as framed);
+      // also preloads it before fading it in.
+      if (photo.value.url && !hasCustomImage.value) {
+        await updateFocalPoint(photo.value.url)
+      }
+    }
+
+    // A picture that fails to load falls back to the illustration.
+    const onPhotoError = () => {
+      if (photo.value?.url) photo.value = { ...photo.value, url: null }
     }
 
     // Quick "Revert to default" link in the attribution panel — deletes only the
     // custom upload, leaving any saved Wikimedia choice (sidecar) intact. Distinct
     // from the modal's full reset, which deletes both. Per our precedence
-    // (custom > sidecar > top-of-search), this surfaces the sidecar if one exists.
+    // (custom > saved choice > default), this surfaces the saved choice if one exists.
     const revertToWikimedia = async () => {
       if (needsLogin.value) {
         window.dispatchEvent(new CustomEvent('auth:required'))
         return
       }
       try {
-        await api.delete(`/bird/${route.params.name}/image`)
-        hasCustomImage.value = false
-        if (birdImageData.value.imageUrl && !isDefaultBirdImageUrl(birdImageData.value.imageUrl)) {
-          await updateFocalPoint(birdImageData.value.imageUrl)
-        }
+        await api.delete(`/bird/${encodeURIComponent(birdDetails.value.common_name)}/image`)
+        announceBirdPhotoChange(birdDetails.value.common_name)
+        await loadPhoto()
       } catch (error) {
         console.error('Error reverting to default image:', error)
       }
@@ -852,17 +787,16 @@ export default {
       totalVisits,
       firstDetected,
       lastDetected,
-      birdImageData,
+      photo,
+      photoUrl,
       imageContainer,
       imageFocalPoint,
       imageReady,
       hasCustomImage,
-      customImageSrc,
-      selectedFileTitle,
       imageModalOpen,
       openImageModal,
-      onImageApplied,
-      onWikimediaImageError,
+      onPhotoError,
+      loadPhoto,
       revertToWikimedia,
       peakActivityTime,
       formatDate,

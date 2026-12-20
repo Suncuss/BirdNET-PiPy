@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Fixed many species showing only the stock illustration in the Gallery, and changed how bird photos are loaded: the station now fetches each species' photo once (by default from its Wikipedia article) and serves its own copy, so photos keep working when Wikimedia is busy, and the species page and Dashboard load a small photo instead of the full-size original. Some default photos change; photos you chose or uploaded are kept.
+- Fixed Gallery cards sometimes cropping a bird photo onto its tail and cutting off the head; cards now centre on the bird.
 - Added search to the Settings page. Tap the magnifier next to Save (or press `/`), type what you are looking for, such as "password", "telegram" or "fahrenheit", and pick a result to open its section and jump straight to the setting.
 - Added stars for detections. Star a detection from its detail view or the Table to keep its recording from being removed by storage cleanup. A Starred filter on the Table and a Starred view on species pages list them, and data exports gain a `starred` column at the end. Stars are visible only to the station owner.
 - Changed the Charts page to remember how many species the Activity Overview shows (for example "All"), so it no longer resets each time you return to the page.
