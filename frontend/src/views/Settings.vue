@@ -502,7 +502,7 @@
             @change="onModelTypeChange"
           />
           <p class="text-xs text-gray-400 mt-1">
-            V3.1 is a bundled FP16 developer preview with 11K species; devices with at least 1 GB RAM are recommended.
+            V3.0 knows 11.7K species; devices with at least 1 GB RAM are recommended.
           </p>
         </div>
 
@@ -553,7 +553,7 @@
                 Minimum confidence to report
               </p>
             </div>
-            <!-- Location Filter Threshold (V2.4 meta-model / V3.1 geomodel) -->
+            <!-- Location Filter Threshold (V2.4 meta-model / V3.0 geomodel) -->
             <div data-setting="location_filter">
               <div class="flex justify-between items-center mb-2">
                 <label
@@ -1744,6 +1744,7 @@ import { isSourceEnabled, sourceAudioStatus, sourceIsChanging, streamingError, s
 import { QUIET_HOURS_DEFAULTS, describeQuietHours, parseHHMM } from '@/utils/quietHours'
 import api from '@/services/api'
 import { supersededSettingsRevision } from '@/services/settingsWrites'
+import { getDisplayCommonName, getScientificNames } from '@/utils/birdNames'
 import SpeciesFilterModal from '@/components/SpeciesFilterModal.vue'
 import AlertBanner from '@/components/AlertBanner.vue'
 import AppButton from '@/components/AppButton.vue'
@@ -2259,7 +2260,9 @@ export default {
         // Build name map for display
         const map = {}
         for (const speciesItem of species) {
-          map[speciesItem.scientific_name] = speciesItem.display_common_name || speciesItem.common_name
+          for (const name of getScientificNames(speciesItem)) {
+            map[name] = getDisplayCommonName(speciesItem)
+          }
         }
         speciesNameMap.value = map
       } catch (error) {

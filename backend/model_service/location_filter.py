@@ -5,7 +5,7 @@ from the audio detection model. Implementations include:
 
 - NoFilter: passthrough (no filtering)
 - ModelBackedFilter: adapter wrapping a model's get_location_probabilities() (V2.4)
-- GeoModelFilter: standalone ONNX geomodel inference (V3.1)
+- GeoModelFilter: standalone ONNX geomodel inference (V3.0)
 """
 
 import datetime
@@ -82,11 +82,11 @@ class LocationContext:
         return self.probabilities.get(label)
 
 
-def _date_to_geomodel_week(dt: datetime.datetime) -> int:
-    """Convert a datetime to geomodel week number (1-48, 4 weeks per month).
+def _date_to_birdnet_week(dt: datetime.datetime) -> int:
+    """Convert a datetime to BirdNET's week number (1-48, 4 weeks per month).
 
-    Matches the week encoding used by the geomodel training pipeline
-    (gbifutils.py:date_to_week).
+    Both the V2.4 meta-model and the geomodel are trained on this, not on
+    calendar weeks: V2.4 answers any week above 48 with its year-round list.
     """
     week = (dt.month - 1) * 4
     if dt.day <= 7:
@@ -202,8 +202,8 @@ class ModelBackedFilter(LocationFilter):
     def filter(self, lat, lon, dt, threshold=DEFAULT_SPECIES_FILTER_THRESHOLD):
         if not self._loaded:
             raise RuntimeError("V2.4 location filter not loaded")
-        week = dt.isocalendar()[1]
-        probabilities = self._model.get_location_probabilities(lat, lon, week)
+        probabilities = self._model.get_location_probabilities(
+            lat, lon, _date_to_birdnet_week(dt))
         if probabilities is None:
             return LocationContext.disabled(threshold)
 
@@ -367,7 +367,7 @@ class GeoModelFilter(LocationFilter):
         if self._session is None:
             raise RuntimeError("GeoModelFilter not loaded. Call load() first.")
 
-        geomodel_week = _date_to_geomodel_week(dt)
+        geomodel_week = _date_to_birdnet_week(dt)
         probabilities = self._get_probabilities(lat, lon, geomodel_week)
 
         allowed_species = {

@@ -489,12 +489,16 @@ def lookup_file(file_title, width):
     return (candidates[0] if candidates else None), None
 
 
+IMAGE_TOO_LARGE = _wikimedia_error('Image from Wikimedia is too large', 502)
+
+
 def download_image(url, max_bytes):
     """Download a Wikimedia image (e.g. a thumbnail from lookup_file).
 
     Returns (body, content_type, None), or (None, None, error) when the URL
     isn't Wikimedia's, the download fails, or the result isn't a usable image
-    of at most `max_bytes` (stops reading once past it).
+    of at most `max_bytes` (stops reading once past it; that error is
+    IMAGE_TOO_LARGE, so callers can try a smaller thumbnail).
     """
     if not _is_wikimedia_url(url):
         return None, None, _wikimedia_error(f'Not a Wikimedia URL: {url}', 502)
@@ -508,7 +512,7 @@ def download_image(url, max_bytes):
             for chunk in response.iter_content(64 * 1024):
                 body += chunk
                 if len(body) > max_bytes:
-                    return None, None, _wikimedia_error('Image from Wikimedia is too large', 502)
+                    return None, None, IMAGE_TOO_LARGE
     except UPSTREAM_ERRORS as e:
         return None, None, upstream_error(e)
     if not body.startswith(IMAGE_MAGIC_PREFIXES):

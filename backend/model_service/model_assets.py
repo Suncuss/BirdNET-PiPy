@@ -241,16 +241,22 @@ def load_validated_onnx_session(
     *,
     description: str,
     error_type: type[ModelAssetError] = ModelAssetError,
+    intra_op_num_threads: int = 0,
 ) -> Any:
-    """Create a CPU ONNX session and normalize its validation errors."""
+    """Create a CPU ONNX session and normalize its validation errors.
+
+    ``intra_op_num_threads`` 0 keeps ONNX Runtime's default.
+    """
     try:
         import onnxruntime as ort
     except Exception as exc:
         raise error_type(f"Unable to import ONNX Runtime: {exc}") from exc
 
     try:
+        options = ort.SessionOptions()
+        options.intra_op_num_threads = intra_op_num_threads
         session = ort.InferenceSession(
-            str(model_path), providers=["CPUExecutionProvider"]
+            str(model_path), options, providers=["CPUExecutionProvider"]
         )
         validator(session)
     except error_type:

@@ -1081,6 +1081,62 @@ describe('useServiceRestart', () => {
     expect(restartMessage.value).toBe('')
   })
 
+  it('keeps waiting past the limit when slowMessage is set, then reloads', async () => {
+    mockApi.get.mockResolvedValue(OLD_SERVER)
+
+    const { isRestarting, restartMessage, restartError, waitForRestart } = useServiceRestart()
+
+    const promise = waitForRestart({
+      baseline: BASELINE,
+      maxWaitSeconds: 1,
+      initialDelay: 100,
+      pollInterval: 100,
+      message: 'Restarting',
+      slowMessage: 'Still going, hang on.'
+    })
+
+    await vi.advanceTimersByTimeAsync(900)
+    expect(restartMessage.value).toBe('Restarting...')
+
+    // Well past the limit, through an outage: still waiting, no error.
+    await vi.advanceTimersByTimeAsync(2000)
+    mockApi.get.mockRejectedValue(new Error('Service down'))
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(restartMessage.value).toBe('Still going, hang on.')
+    expect(restartError.value).toBe('')
+    expect(isRestarting.value).toBe(true)
+    expect(managedWaitActive.value).toBe(true)
+    expect(window.location.reload).not.toHaveBeenCalled()
+
+    mockApi.get.mockResolvedValue(RESTARTED_SERVER)
+    await vi.advanceTimersByTimeAsync(100)
+    await expect(promise).resolves.toBe(true)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(window.location.reload).toHaveBeenCalled()
+  })
+
+  it('accepts a reachable server at the limit when slowMessage is set but nothing identifies it', async () => {
+    // No baseline, and the restart was over before the first probe.
+    mockApi.get.mockResolvedValue(RESTARTED_SERVER)
+
+    const { waitForRestart } = useServiceRestart()
+    const promise = waitForRestart({
+      baseline: null,
+      maxWaitSeconds: 1,
+      initialDelay: 100,
+      pollInterval: 100,
+      slowMessage: 'Still going, hang on.'
+    })
+
+    await vi.advanceTimersByTimeAsync(900)
+    expect(window.location.reload).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(200)
+    await expect(promise).resolves.toBe(true)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(window.location.reload).toHaveBeenCalled()
+  })
+
   it('resets state correctly', () => {
     const { isRestarting, restartMessage, restartError, reset } = useServiceRestart()
 

@@ -1243,7 +1243,7 @@ describe('Settings', () => {
       wrapper.vm.openFilterModal(filterType)
       await wrapper.vm.$nextTick()
       const modal = wrapper.findComponent({ name: 'SpeciesFilterModal' })
-      modal.vm.toggleSpecies('Turdus migratorius')
+      modal.vm.toggleSpecies({ scientific_name: 'Turdus migratorius' })
       expect(wrapper.vm.hasUnsavedChanges).toBe(false)
 
       const listKey = `${filterType}_species`
@@ -1546,7 +1546,7 @@ describe('Settings', () => {
       const options = [...trigger.element.parentElement.querySelectorAll('li[role="option"]')]
       expect(options).toHaveLength(2)
       expect(options[0].textContent).toContain('v2.4')
-      expect(options[1].textContent).toContain('v3.1')
+      expect(options[1].textContent).toContain('v3.0')
     })
 
     it('changing model type marks hasUnsavedChanges', async () => {

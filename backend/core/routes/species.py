@@ -169,7 +169,7 @@ def get_available_species():
 
     Used for building include/exclude filter lists in the UI.
     Returns list of {scientific_name, common_name} sorted by common_name.
-    Species count depends on model type: ~6K for V2.4, ~11K for V3.1.
+    Species count depends on model type: ~6K for V2.4, ~11.7K for V3.0.
     """
     settings = load_user_settings()
     search = request.args.get('search', '').lower()

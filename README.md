@@ -47,7 +47,9 @@ For detailed architecture diagrams including container relationships, audio flow
 
 ## License & Credits
 
-Licensed under **CC BY-NC-SA 4.0**.
+Licensed under **CC BY-NC-SA 4.0**. The bundled BirdNET+ V3.0 and Geomodel files are licensed separately by the BirdNET team under the Apache License 2.0; see the license files next to them in `backend/model_service/models/`.
+
+BirdNET-PiPy is an independent project, not affiliated with or endorsed by the BirdNET team.
 
 This project is built upon:
 

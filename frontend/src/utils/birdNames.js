@@ -3,6 +3,12 @@ export function getDisplayCommonName(item) {
   return item.display_common_name || item.common_name || ''
 }
 
+// Every scientific name a species goes by: detections and saved lists may use
+// one from before it was renamed
+export function getScientificNames(item) {
+  return [item.scientific_name, ...(item.other_names || [])]
+}
+
 export function getDisplaySpeciesName(item) {
   if (!item) return ''
   return item.displaySpecies || item.species || ''

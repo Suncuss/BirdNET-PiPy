@@ -65,19 +65,22 @@
               v-for="species in filteredSpecies"
               :key="species.scientific_name"
               class="flex items-center justify-between p-2 rounded-lg cursor-pointer hover:bg-gray-50 transition-colors"
-              :class="{ 'bg-blue-50': isSelected(species.scientific_name) }"
-              @click="toggleSpecies(species.scientific_name)"
+              :class="{ 'bg-blue-50': isSelected(species) }"
+              @click="toggleSpecies(species)"
             >
               <div>
                 <p class="text-sm font-medium text-gray-800">
                   {{ getDisplayCommonName(species) }}
                 </p>
-                <p class="text-xs text-gray-500">
-                  {{ species.scientific_name }}
+                <p
+                  class="text-xs"
+                  :class="species.unavailable ? 'text-amber-700' : 'text-gray-500'"
+                >
+                  {{ species.unavailable ? 'Not in the current model' : species.scientific_name }}
                 </p>
               </div>
               <div
-                v-if="isSelected(species.scientific_name)"
+                v-if="isSelected(species)"
                 class="text-blue-600"
               >
                 <svg
@@ -170,7 +173,7 @@
 <script>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import api from '@/services/api'
-import { getDisplayCommonName, matchesBirdQuery } from '@/utils/birdNames'
+import { getDisplayCommonName, getScientificNames, matchesBirdQuery } from '@/utils/birdNames'
 import Spinner from '@/components/Spinner.vue'
 import WarningIcon from '@/components/icons/WarningIcon.vue'
 import CloseIcon from '@/components/icons/CloseIcon.vue'
@@ -237,26 +240,38 @@ export default {
       }, 300)
     }
 
-    // Filter species based on search query
-    const filteredSpecies = computed(() => {
-      if (!searchQuery.value) {
-        return allSpecies.value
-      }
-      return allSpecies.value.filter(species => matchesBirdQuery(species, searchQuery.value))
+    // Saved entries the current model doesn't have, listed first so they can
+    // still be removed: an allowed list of only these would block everything
+    const unavailableSpecies = computed(() => {
+      if (!props.modelValue.length || !allSpecies.value.length) return []
+      const known = new Set(allSpecies.value.flatMap(getScientificNames))
+      return props.modelValue
+        .filter(name => !known.has(name))
+        .map(name => ({ scientific_name: name, common_name: name, unavailable: true }))
     })
 
-    // Check if species is selected
-    const isSelected = (scientificName) => {
-      return selectedSpecies.value.includes(scientificName)
+    // Filter species based on search query
+    const filteredSpecies = computed(() => {
+      const species = [...unavailableSpecies.value, ...allSpecies.value]
+      if (!searchQuery.value) {
+        return species
+      }
+      return species.filter(item => matchesBirdQuery(item, searchQuery.value))
+    })
+
+    // Check if species is selected (possibly under another of its names)
+    const selectedNames = computed(() => new Set(selectedSpecies.value))
+    const isSelected = (species) => {
+      return getScientificNames(species).some(name => selectedNames.value.has(name))
     }
 
     // Toggle species selection
-    const toggleSpecies = (scientificName) => {
-      const index = selectedSpecies.value.indexOf(scientificName)
-      if (index === -1) {
-        selectedSpecies.value.push(scientificName)
+    const toggleSpecies = (species) => {
+      if (isSelected(species)) {
+        const names = getScientificNames(species)
+        selectedSpecies.value = selectedSpecies.value.filter(name => !names.includes(name))
       } else {
-        selectedSpecies.value.splice(index, 1)
+        selectedSpecies.value.push(species.scientific_name)
       }
     }
 

@@ -16,7 +16,7 @@ class TestBirdNetV3ModelProperties:
 
         model = BirdNetV3Model.__new__(BirdNetV3Model)
         assert model.name == "birdnet"
-        assert model.version == "3.1"
+        assert model.version == "3.0.1"
         assert model.sample_rate == 32000
         assert model.chunk_length_seconds == 3.0
 
@@ -38,12 +38,12 @@ class TestBirdNetV3ModelPredict:
         model._input_name = "input"
         model._prediction_output_name = "predictions"
 
-        model._labels = [
-            "Turdus migratorius_American Robin",
-            "Cardinalis cardinalis_Northern Cardinal",
-            "Cyanocitta cristata_Blue Jay",
-            "Corvus brachyrhynchos_American Crow"
-        ]
+        model._set_labels([
+            ("Turdus migratorius", "American Robin", "Aves"),
+            ("Cardinalis cardinalis", "Northern Cardinal", "Aves"),
+            ("Cyanocitta cristata", "Blue Jay", "Aves"),
+            ("Corvus brachyrhynchos", "American Crow", "Aves"),
+        ])
         model._ebird_codes = {}
         model._inference_lock = threading.Lock()
 
@@ -51,7 +51,7 @@ class TestBirdNetV3ModelPredict:
 
     def test_predict_returns_sorted_results(self, mock_v3_model):
         """Test predict returns results sorted by confidence descending."""
-        # V3.1 predictions are already probabilities.
+        # V3.0 predictions are already probabilities.
         predictions = np.array([[0.3, 0.8, 0.1, 0.5]])  # Robin, Cardinal, BlueJay, Crow
         mock_v3_model._session.run.return_value = [predictions]
 
@@ -83,40 +83,42 @@ class TestBirdNetV3ModelPredict:
         for _label, confidence in results:
             assert confidence >= 0.5
 
-    # Both V3.1 human labels, spelled as in the bundled labels file
-    @pytest.mark.parametrize('human_label', [
-        'Homo sapiens_human',
-        'Homo Sapiens_Human vocal',
-    ])
-    def test_privacy_filter_discards_a_chunk_with_a_person(self, mock_v3_model, human_label):
-        mock_v3_model._labels = [
-            "Turdus migratorius_American Robin",
-            human_label,
-            "Cyanocitta cristata_Blue Jay"
-        ]
-        # The robin clears the cutoff too, but its clip would hold the voice
-        mock_v3_model._session.run.return_value = [np.array([[0.8, 0.9, 0.1]])]
+    @pytest.fixture
+    def model_with_person(self, mock_v3_model):
+        mock_v3_model._set_labels([
+            ("Turdus migratorius", "American Robin", "Aves"),
+            ("Homo sapiens", "Human", "Mammalia"),
+            ("Engine", "Engine", "Anthropogenic"),
+        ])
+        return mock_v3_model
 
-        audio_chunk = np.zeros(96000, dtype=np.float32)
-        prediction = mock_v3_model.predict_chunk(audio_chunk, sensitivity=1.0, cutoff=0.5)
+    @pytest.mark.parametrize('sensitivity', [0.5, 1.0, 1.5])
+    def test_privacy_filter_uses_its_own_threshold(self, model_with_person, sensitivity):
+        """V3.0 scores people low, so a voice far below the detection cutoff
+        still discards the chunk, whatever the sensitivity."""
+        model_with_person._session.run.return_value = [np.array([[0.9, 0.08, 0.0]], dtype=np.float32)]
+
+        prediction = model_with_person.predict_chunk(
+            np.zeros(96000, dtype=np.float32), sensitivity=sensitivity, cutoff=0.6)
 
         assert prediction.candidates == ()
         assert prediction.human_detected is True
-        assert prediction.raw_top3[0][0] == human_label  # still logged
 
-    def test_privacy_filter_ignores_a_person_below_the_cutoff(self, mock_v3_model):
-        mock_v3_model._labels = [
-            "Turdus migratorius_American Robin",
-            "Homo Sapiens_Human vocal",
-            "Cyanocitta cristata_Blue Jay"
-        ]
-        mock_v3_model._session.run.return_value = [np.array([[0.8, 0.2, 0.1]])]
+    def test_privacy_filter_ignores_background_human_scores(self, model_with_person):
+        model_with_person._session.run.return_value = [np.array([[0.8, 0.05, 0.0]])]
 
-        audio_chunk = np.zeros(96000, dtype=np.float32)
-        prediction = mock_v3_model.predict_chunk(audio_chunk, sensitivity=1.0, cutoff=0.5)
+        prediction = model_with_person.predict_chunk(
+            np.zeros(96000, dtype=np.float32), sensitivity=1.0, cutoff=0.5)
 
         assert prediction.candidates == (("Turdus migratorius_American Robin", pytest.approx(0.8)),)
         assert prediction.human_detected is False
+
+    def test_non_animal_sounds_are_never_reported(self, model_with_person):
+        model_with_person._session.run.return_value = [np.array([[0.7, 0.0, 0.95]])]
+
+        results = model_with_person.predict(np.zeros(96000, dtype=np.float32), cutoff=0.1)
+
+        assert [label for label, _ in results] == ["Turdus migratorius_American Robin"]
 
     def test_sensitivity_scaling(self, mock_v3_model):
         """Test probs^(1/sensitivity) math: 1.0 is no-op, >1.0 boosts, <1.0 reduces."""
@@ -184,7 +186,7 @@ class TestBirdNetV3ModelPredict:
 
 class TestBirdNetV3ModelLabels:
     def test_get_labels_requires_validated_load(self):
-        """Labels cannot bypass the V3.1 release validation path."""
+        """Labels cannot bypass the V3.0 release validation path."""
         from model_service.birdnet_v3_model import BirdNetV3Model
 
         model = BirdNetV3Model.__new__(BirdNetV3Model)
@@ -198,7 +200,7 @@ class TestBirdNetV3ModelFilterByLocation:
     """Test BirdNetV3Model location filtering."""
 
     def test_filter_by_location_returns_none(self):
-        """V3.1 has no meta-model, so filter_by_location should return None."""
+        """V3.0 has no meta-model, so filter_by_location should return None."""
         from model_service.birdnet_v3_model import BirdNetV3Model
 
         model = BirdNetV3Model.__new__(BirdNetV3Model)
@@ -207,7 +209,7 @@ class TestBirdNetV3ModelFilterByLocation:
         assert result is None
 
     def test_filter_by_location_returns_none_with_threshold(self):
-        """V3.1 filter_by_location returns None even with explicit threshold."""
+        """V3.0 filter_by_location returns None even with explicit threshold."""
         from model_service.birdnet_v3_model import BirdNetV3Model
 
         model = BirdNetV3Model.__new__(BirdNetV3Model)

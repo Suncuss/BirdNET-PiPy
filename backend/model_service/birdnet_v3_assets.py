@@ -1,4 +1,4 @@
-"""Validation, provenance, and legacy cleanup for bundled BirdNET V3.1."""
+"""Validation, provenance, and legacy cleanup for bundled BirdNET V3.0."""
 
 from __future__ import annotations
 
@@ -26,19 +26,22 @@ from .model_assets import (
     validate_probability_result,
 )
 
-BIRDNET_V3_VERSION = "3.1"
+BIRDNET_V3_VERSION = "3.0.1"
 BIRDNET_V3_SAMPLE_RATE = 32000
 BIRDNET_V3_INPUT_DTYPE = "tensor(float)"
 BIRDNET_V3_OUTPUT_DTYPE = "tensor(float)"
 BIRDNET_V3_OUTPUT_ACTIVATION = "sigmoid"
 BIRDNET_V3_OUTPUT_RANGE = (0.0, 1.0)
-BIRDNET_V3_LICENSE = "CC-BY-SA-4.0"
+BIRDNET_V3_LICENSE = "Apache-2.0"
 LEGACY_BIRDNET_V3_FILENAME = "BirdNET_V3.0_Global_11K_FP32.onnx"
+# Two threads beat ONNX Runtime's one-per-core default on a Pi 5, for under
+# half the CPU time.
+BIRDNET_V3_THREADS = 2
 _SMOKE_SECONDS = 3
 
 
 class BirdNetV3AssetError(ModelAssetError):
-    """Raised when the bundled BirdNET V3.1 release is invalid."""
+    """Raised when the bundled BirdNET V3.0 release is invalid."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,7 +57,7 @@ class BirdNetV3Manifest:
     license_url: str
     model: ArtifactMetadata
     labels: ArtifactMetadata
-    terms: ArtifactMetadata
+    license: ArtifactMetadata
     sample_rate_hz: int
     input_name: str
     input_dtype: str
@@ -72,7 +75,7 @@ class LoadedBirdNetV3:
     """A validated ONNX session paired with its labels and release metadata."""
 
     session: Any
-    labels: list[tuple[str, str]]
+    labels: list[tuple[str, str, str]]
     manifest: BirdNetV3Manifest
 
 
@@ -120,9 +123,9 @@ def _parse_birdnet_v3_manifest(data: dict[str, Any]) -> BirdNetV3Manifest:
             "artifacts.labels",
             error_type=BirdNetV3AssetError,
         ),
-        terms=parse_artifact_metadata(
-            artifacts["terms"],
-            "artifacts.terms",
+        license=parse_artifact_metadata(
+            artifacts["license"],
+            "artifacts.license",
             error_type=BirdNetV3AssetError,
         ),
         sample_rate_hz=_require_int(
@@ -156,7 +159,7 @@ def _parse_birdnet_v3_manifest(data: dict[str, Any]) -> BirdNetV3Manifest:
 
 
 def load_birdnet_v3_manifest(path: str | Path) -> BirdNetV3Manifest:
-    """Load and structurally validate the bundled V3.1 manifest."""
+    """Load and structurally validate the bundled V3.0 manifest."""
     manifest = load_json_manifest(
         path,
         _parse_birdnet_v3_manifest,
@@ -207,7 +210,7 @@ def validate_birdnet_v3_files(
     manifest_path: str | Path,
     *,
     validate_documentation: bool = False,
-) -> list[tuple[str, str]]:
+) -> list[tuple[str, str, str]]:
     """Validate the release artifacts and return labels in model output order."""
     validate_artifact(
         model_path,
@@ -222,11 +225,11 @@ def validate_birdnet_v3_files(
         error_type=BirdNetV3AssetError,
     )
     if validate_documentation:
-        terms_path = Path(manifest_path).parent / manifest.terms.filename
+        license_path = Path(manifest_path).parent / manifest.license.filename
         validate_artifact(
-            terms_path,
-            manifest.terms,
-            description="BirdNET V3 terms artifact",
+            license_path,
+            manifest.license,
+            description="BirdNET V3 license artifact",
             error_type=BirdNetV3AssetError,
         )
 
@@ -242,7 +245,7 @@ def validate_birdnet_v3_files(
             f"expected {manifest.output_classes}, got {len(labels)}"
         )
 
-    duplicate_label = first_duplicate([f"{sci}_{common}" for sci, common in labels])
+    duplicate_label = first_duplicate([f"{sci}_{common}" for sci, common, _group in labels])
     if duplicate_label is not None:
         raise BirdNetV3AssetError(f"Duplicate BirdNET V3 label: {duplicate_label}")
     return labels
@@ -332,7 +335,7 @@ def load_validated_birdnet_v3(
     *,
     validate_documentation: bool = False,
 ) -> LoadedBirdNetV3:
-    """Load BirdNET V3.1 only after validating its immutable release bundle."""
+    """Load BirdNET V3.0 only after validating its immutable release bundle."""
     manifest = load_birdnet_v3_manifest(manifest_path)
     labels = validate_birdnet_v3_files(
         manifest,
@@ -346,6 +349,7 @@ def load_validated_birdnet_v3(
         lambda candidate: validate_birdnet_v3_session(candidate, manifest),
         description="BirdNET V3",
         error_type=BirdNetV3AssetError,
+        intra_op_num_threads=BIRDNET_V3_THREADS,
     )
     return LoadedBirdNetV3(session=session, labels=labels, manifest=manifest)
 
@@ -353,7 +357,7 @@ def load_validated_birdnet_v3(
 def remove_legacy_birdnet_v3_files(
     legacy_model_path: str | Path,
 ) -> tuple[Path, ...]:
-    """Delete the obsolete V3.0 model and old downloader residue by exact path."""
+    """Delete the obsolete downloaded V3.0 preview model and old downloader residue by exact path."""
     legacy_path = Path(legacy_model_path)
     if legacy_path.name != LEGACY_BIRDNET_V3_FILENAME:
         raise BirdNetV3AssetError(
@@ -381,10 +385,10 @@ def remove_legacy_birdnet_v3_files(
 
 def main() -> None:
     """Validate the complete bundled release during image builds."""
-    bundle_dir = Path(__file__).resolve().parent / "models" / "v3.1"
+    bundle_dir = Path(__file__).resolve().parent / "models" / "v3.0.1"
     loaded = load_validated_birdnet_v3(
-        bundle_dir / "BirdNET+_V3.0-preview3.1_Global_11K_FP16_pruned.onnx",
-        bundle_dir / "BirdNET+_V3.0-preview3.1_Global_11K_Labels.csv",
+        bundle_dir / "BirdNET+_V3.0_Global_12K_FP16_pruned.onnx",
+        bundle_dir / "BirdNET+_V3.0_Global_12K_Labels.csv",
         bundle_dir / "manifest.json",
         validate_documentation=True,
     )

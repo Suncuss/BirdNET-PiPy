@@ -257,7 +257,7 @@ def _species_where(column, values):
     """Build a ``(clause, params)`` fragment for a species-column filter.
 
     Emits ``col IN (…)``; SQLite folds a single-element IN list to an equality
-    seek, so the ~99% one-key case keeps the same covering-index plan a literal
+    seek, so the usual one-key case keeps the same covering-index plan a literal
     ``col = ?`` would give. Multi-key filters do give up the index-ordered scan
     under ``ORDER BY … LIMIT`` (a temp B-tree sort), which is acceptable only
     because the ambiguous species are a known-small set.
@@ -2155,8 +2155,19 @@ class DatabaseManager:
         return None
 
     # -------------------------------------------------------------------------
-    # Notification query helpers
+    # Notification query helpers (a renamed species counts under all its names)
     # -------------------------------------------------------------------------
+
+    def _count_species_between(self, scientific_name, start, end):
+        """Count detections of a species from ``start`` to ``end``, inclusive."""
+        species, params = _species_where('scientific_name', same_taxon_group(scientific_name))
+        with self.get_db_connection() as conn:
+            cur = conn.cursor()
+            cur.execute(f"""
+            SELECT COUNT(*) as count FROM detections
+            WHERE {species} AND timestamp >= ? AND timestamp <= ?
+            """, (*params, start, end))
+            return cur.fetchone()['count']
 
     def get_today_detection_count(self, scientific_name, before_timestamp):
         """Count detections of a species today, up to (and including) the given timestamp.
@@ -2170,14 +2181,7 @@ class DatabaseManager:
         """
         # Compute midnight of the detection's day
         day_start = before_timestamp[:10] + 'T00:00:00'
-        query = """
-        SELECT COUNT(*) as count FROM detections
-        WHERE scientific_name = ? AND timestamp >= ? AND timestamp <= ?
-        """
-        with self.get_db_connection() as conn:
-            cur = conn.cursor()
-            cur.execute(query, (scientific_name, day_start, before_timestamp))
-            return cur.fetchone()['count']
+        return self._count_species_between(scientific_name, day_start, before_timestamp)
 
     def get_species_total_count(self, scientific_name, before_timestamp):
         """Count detections of a species up to (and including) the given timestamp.
@@ -2193,16 +2197,17 @@ class DatabaseManager:
         Returns:
             int: 0, 1, or 2
         """
-        query = """
+        species, params = _species_where('scientific_name', same_taxon_group(scientific_name))
+        query = f"""
         SELECT COUNT(*) as count FROM (
             SELECT 1 FROM detections
-            WHERE scientific_name = ? AND timestamp <= ?
+            WHERE {species} AND timestamp <= ?
             LIMIT 2
         )
         """
         with self.get_db_connection() as conn:
             cur = conn.cursor()
-            cur.execute(query, (scientific_name, before_timestamp))
+            cur.execute(query, (*params, before_timestamp))
             return cur.fetchone()['count']
 
     def get_recent_detection_count(self, scientific_name, days=7, before_timestamp=None):
@@ -2219,14 +2224,7 @@ class DatabaseManager:
         if before_timestamp is None:
             before_timestamp = local_now().isoformat()
         cutoff = (datetime.fromisoformat(before_timestamp) - timedelta(days=days)).isoformat()
-        query = """
-        SELECT COUNT(*) as count FROM detections
-        WHERE scientific_name = ? AND timestamp >= ? AND timestamp <= ?
-        """
-        with self.get_db_connection() as conn:
-            cur = conn.cursor()
-            cur.execute(query, (scientific_name, cutoff, before_timestamp))
-            return cur.fetchone()['count']
+        return self._count_species_between(scientific_name, cutoff, before_timestamp)
 
     # -------------------------------------------------------------------------
     # Query building helpers

@@ -868,7 +868,7 @@ def _fake_upstream(*, lead=None, commons_titles=(), search_titles=(), search_pay
     - Commons imageinfo -> an entry for each requested title in `commons_titles`,
       whose thumbnail is https://upload.wikimedia.org/<title>.jpg
     - upload.wikimedia.org thumbnail download -> `download` (a _BytesResponse)
-      or a small JPEG
+      or a small JPEG; a list is popped in order, one per download
     `calls` (a list) records (kind, params-or-url) for each request.
     """
     search_payloads = list(search_payloads or [])
@@ -877,6 +877,8 @@ def _fake_upstream(*, lead=None, commons_titles=(), search_titles=(), search_pay
         if url.startswith('https://upload.wikimedia.org/'):
             if calls is not None:
                 calls.append(('download', url))
+            if isinstance(download, list):
+                return download.pop(0)
             return download or _BytesResponse(JPEG_HEADER)
         if 'wikipedia.org' in url:
             kind = 'lead'
@@ -1198,14 +1200,37 @@ class TestBirdPhotoStore:
 
     def test_oversized_download_is_abandoned_while_reading(self, photo_store):
         store, _, cache_dir = photo_store
-        big = _BytesResponse(JPEG_HEADER + b'x' * (64 * 1024 * 4))
-        fake = _fake_upstream(lead='Robin.jpg', commons_titles={'File:Robin.jpg'}, download=big)
+        big, still_big = (_BytesResponse(JPEG_HEADER + b'x' * (64 * 1024 * 4)) for _ in range(2))
+        fake = _fake_upstream(lead='Robin.jpg', commons_titles={'File:Robin.jpg'}, download=[big, still_big])
         with patch('core.bird_image_service.requests.get', side_effect=fake), \
              patch.object(store, 'MAX_PHOTO_BYTES', 64 * 1024):
             photo, err = store.resolve_photo('American Robin', _ANY_SPECIES)
         assert photo is None and err['status'] == 502
-        assert big.bytes_read <= 2 * 64 * 1024  # stopped soon after the limit
+        for response in (big, still_big):
+            assert 0 < response.bytes_read <= 2 * 64 * 1024  # stopped soon after the limit
         assert not cache_dir.exists() or os.listdir(cache_dir) == []
+
+    @pytest.mark.parametrize('chosen', [False, True])
+    def test_oversized_thumbnail_falls_back_to_a_smaller_one(self, photo_store, chosen):
+        """A PNG lead image or choice can have a thumbnail over the limit; use a narrower one."""
+        store, images_dir, _ = photo_store
+        if chosen:
+            _save_choice(images_dir, 'American Robin', 'File:Robin.png')
+        small = PNG_HEADER + b'small'
+        calls = []
+        fake = _fake_upstream(
+            lead='Robin.png', commons_titles={'File:Robin.png'}, calls=calls,
+            download=[_BytesResponse(PNG_HEADER + b'x' * (64 * 1024 * 4), 'image/png'),
+                      _BytesResponse(small, 'image/png')])
+        with patch('core.bird_image_service.requests.get', side_effect=fake), \
+             patch.object(store, 'MAX_PHOTO_BYTES', 64 * 1024):
+            photo, err = store.resolve_photo('American Robin', _ANY_SPECIES)
+        assert err is None
+        assert photo['source'] == ('chosen' if chosen else 'default')
+        with open(photo['path'], 'rb') as f:
+            assert f.read() == small
+        widths = [params['iiurlwidth'] for kind, params in calls if kind == 'imageinfo']
+        assert widths == [str(store.PHOTO_WIDTH), str(store.FALLBACK_PHOTO_WIDTH)]
 
     def test_unknown_species_is_not_fetched_or_stored(self, photo_store):
         store, _, cache_dir = photo_store

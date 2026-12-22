@@ -10,72 +10,72 @@ import pytest
 from model_service.base_model import ChunkPrediction
 
 # ---------------------------------------------------------------------------
-# _date_to_geomodel_week
+# _date_to_birdnet_week
 # ---------------------------------------------------------------------------
 
-class TestDateToGeomodelWeek:
+class TestDateToBirdnetWeek:
     """Test the week conversion helper."""
 
     def test_jan_1(self):
-        from model_service.location_filter import _date_to_geomodel_week
+        from model_service.location_filter import _date_to_birdnet_week
 
         dt = datetime.datetime(2025, 1, 1)
-        assert _date_to_geomodel_week(dt) == 1
+        assert _date_to_birdnet_week(dt) == 1
 
     def test_jan_7(self):
-        from model_service.location_filter import _date_to_geomodel_week
+        from model_service.location_filter import _date_to_birdnet_week
 
         dt = datetime.datetime(2025, 1, 7)
-        assert _date_to_geomodel_week(dt) == 1
+        assert _date_to_birdnet_week(dt) == 1
 
     def test_jan_8(self):
-        from model_service.location_filter import _date_to_geomodel_week
+        from model_service.location_filter import _date_to_birdnet_week
 
         dt = datetime.datetime(2025, 1, 8)
-        assert _date_to_geomodel_week(dt) == 2
+        assert _date_to_birdnet_week(dt) == 2
 
     def test_jan_14(self):
-        from model_service.location_filter import _date_to_geomodel_week
+        from model_service.location_filter import _date_to_birdnet_week
 
         dt = datetime.datetime(2025, 1, 14)
-        assert _date_to_geomodel_week(dt) == 2
+        assert _date_to_birdnet_week(dt) == 2
 
     def test_jan_15(self):
-        from model_service.location_filter import _date_to_geomodel_week
+        from model_service.location_filter import _date_to_birdnet_week
 
         dt = datetime.datetime(2025, 1, 15)
-        assert _date_to_geomodel_week(dt) == 3
+        assert _date_to_birdnet_week(dt) == 3
 
     def test_jan_22(self):
-        from model_service.location_filter import _date_to_geomodel_week
+        from model_service.location_filter import _date_to_birdnet_week
 
         dt = datetime.datetime(2025, 1, 22)
-        assert _date_to_geomodel_week(dt) == 4
+        assert _date_to_birdnet_week(dt) == 4
 
     def test_feb_1(self):
-        from model_service.location_filter import _date_to_geomodel_week
+        from model_service.location_filter import _date_to_birdnet_week
 
         dt = datetime.datetime(2025, 2, 1)
-        assert _date_to_geomodel_week(dt) == 5
+        assert _date_to_birdnet_week(dt) == 5
 
     def test_dec_25(self):
-        from model_service.location_filter import _date_to_geomodel_week
+        from model_service.location_filter import _date_to_birdnet_week
 
         dt = datetime.datetime(2025, 12, 25)
-        assert _date_to_geomodel_week(dt) == 48
+        assert _date_to_birdnet_week(dt) == 48
 
     def test_dec_31(self):
-        from model_service.location_filter import _date_to_geomodel_week
+        from model_service.location_filter import _date_to_birdnet_week
 
         dt = datetime.datetime(2025, 12, 31)
-        assert _date_to_geomodel_week(dt) == 48
+        assert _date_to_birdnet_week(dt) == 48
 
     def test_jun_15(self):
         """Mid-year sanity check: June 15 → week 23."""
-        from model_service.location_filter import _date_to_geomodel_week
+        from model_service.location_filter import _date_to_birdnet_week
 
         dt = datetime.datetime(2025, 6, 15)
-        assert _date_to_geomodel_week(dt) == 23
+        assert _date_to_birdnet_week(dt) == 23
 
 
 # ---------------------------------------------------------------------------
@@ -133,10 +133,10 @@ class TestModelBackedFilter:
 
         f = ModelBackedFilter(model)
         f.load()
-        dt = datetime.datetime(2025, 6, 15)  # ISO week 24
+        dt = datetime.datetime(2025, 6, 15)  # BirdNET week 23
         result = f.filter(42.0, -76.0, dt, threshold=0.03)
 
-        model.get_location_probabilities.assert_called_once_with(42.0, -76.0, 24)
+        model.get_location_probabilities.assert_called_once_with(42.0, -76.0, 23)
         model.validate_location_model.assert_called_once_with()
         assert result.source == "meta_model_v2.4"
         assert result.allowed_species == frozenset(["Species A_Common A"])
@@ -145,7 +145,12 @@ class TestModelBackedFilter:
         assert f.status.state == "active"
         assert f.status.source == "meta_model_v2.4"
 
-    def test_converts_datetime_to_iso_week(self):
+    @pytest.mark.parametrize('month, day, week', [
+        (1, 1, 1),
+        (10, 1, 37),    # calendar week 40
+        (12, 22, 48),   # calendar week 52: V2.4 would use its year-round list
+    ])
+    def test_uses_birdnet_weeks_not_calendar_weeks(self, month, day, week):
         from model_service.location_filter import ModelBackedFilter
 
         model = MagicMock()
@@ -153,10 +158,9 @@ class TestModelBackedFilter:
 
         f = ModelBackedFilter(model)
         f.load()
-        # January 1, 2025 → ISO week 1
-        f.filter(0.0, 0.0, datetime.datetime(2025, 1, 1))
+        f.filter(0.0, 0.0, datetime.datetime(2026, month, day))
         _, _, week_arg = model.get_location_probabilities.call_args[0]
-        assert week_arg == 1
+        assert week_arg == week
 
     def test_status_is_not_active_before_meta_model_validation(self):
         from model_service.location_filter import ModelBackedFilter
@@ -344,7 +348,7 @@ class TestProcessAudioFileWithLocationFilter:
 
         model = MagicMock()
         model.name = "birdnet"
-        model.version = "3.1"
+        model.version = "3.0.1"
         model.sample_rate = 32000
         model.chunk_length_seconds = 3.0
         model.get_ebird_code.return_value = None

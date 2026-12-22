@@ -32,6 +32,7 @@ import uuid
 from config.settings import BIRD_PHOTO_CACHE_DIR
 from core.bird_image_service import (
     IMAGE_CONTENT_TYPE_EXT,
+    IMAGE_TOO_LARGE,
     _get_custom_image_path,
     _load_choice_sidecar,
     _sanitize_species_filename,
@@ -48,6 +49,9 @@ logger = get_logger(__name__)
 # Wikimedia serves standard thumbnail widths; 960 stays sharp in the details
 # page on high-DPI screens (~170 KB for a typical photo).
 PHOTO_WIDTH = 960
+# Used when the PHOTO_WIDTH thumbnail is over MAX_PHOTO_BYTES: a PNG original
+# gets PNG thumbnails, which can be many times the size of a JPEG.
+FALLBACK_PHOTO_WIDTH = 500
 RECORD_SCHEMA = 1
 NONE_RECHECK_SECONDS = 7 * 24 * 3600
 FAILURE_BACKOFF_SECONDS = 60
@@ -131,6 +135,13 @@ def _build_record(species_name, choice):
             return None, error
 
     body, content_type, error = download_image(candidate['thumbUrl'], MAX_PHOTO_BYTES)
+    if error is IMAGE_TOO_LARGE:
+        smaller, lookup_error = lookup_file(candidate['fileTitle'], FALLBACK_PHOTO_WIDTH)
+        if lookup_error:
+            return None, lookup_error
+        if smaller:
+            candidate = smaller
+            body, content_type, error = download_image(candidate['thumbUrl'], MAX_PHOTO_BYTES)
     if error:
         return None, error
 

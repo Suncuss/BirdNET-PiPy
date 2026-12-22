@@ -97,14 +97,17 @@ class BirdDetectionModel(ABC):
         labels: list[str],
         scores: np.ndarray,
         cutoff: float,
-        chunk_index: int | None = None
+        chunk_index: int | None = None,
+        *,
+        human_detected: bool = False,
     ) -> ChunkPrediction:
         """Build raw top-3 and filtered candidates for one chunk.
 
         Shared post-processing used by all model implementations after
         model-specific inference and score transformation. It also applies
         the privacy filter, so every model discards chunks with a person in
-        them without having to remember to.
+        them without having to remember to. A model that scores people lower
+        than other sounds can also pass its own verdict as ``human_detected``.
         """
         # Verify labels and scores have matching lengths
         if len(labels) != len(scores):
@@ -132,7 +135,7 @@ class BirdDetectionModel(ABC):
 
         # Privacy filter: a person above the cutoff discards the whole chunk,
         # since saving any detection from it would keep a clip of them.
-        if any(is_human_label(label) for label, _ in candidates):
+        if human_detected or any(is_human_label(label) for label, _ in candidates):
             logger.warning("Human detected in audio - chunk discarded for privacy")
             return ChunkPrediction(raw_top3=raw_top3, candidates=(), human_detected=True)
 

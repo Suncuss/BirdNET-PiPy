@@ -43,6 +43,15 @@ class TestBirdNetModelPredict:
 
         return model
 
+    def test_main_model_loads_with_one_thread(self, mock_birdnet_model):
+        """A second thread costs ~38MB for a few percent of speed."""
+        mock_birdnet_model._model = None
+
+        with patch('model_service.birdnet_v2_model.tflite.Interpreter') as mock_interpreter_cls:
+            mock_birdnet_model._load_model()
+
+        mock_interpreter_cls.assert_called_once_with(model_path="/fake/model.tflite", num_threads=1)
+
     def test_predict_returns_sorted_results(self, mock_birdnet_model):
         """Test predict returns results sorted by confidence descending."""
         # Use labels without Human for this test to avoid privacy filter

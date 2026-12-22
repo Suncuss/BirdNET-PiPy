@@ -37,7 +37,7 @@ export const SETTINGS_INDEX = [
   { id: 'reset_password', section: 'security', label: 'Forgot Password', description: 'Reset with a RESET_PASSWORD file on the Pi', keywords: ['forgot', 'reset', 'lost', 'recover', 'password'] },
 
   // Detection
-  { id: 'model', section: 'detection', label: 'Detection Model', description: 'BirdNET V2.4 or V3.1', keywords: ['birdnet', 'model', 'v2', 'v3', 'version', 'species count', 'ai'] },
+  { id: 'model', section: 'detection', label: 'Detection Model', description: 'BirdNET V2.4 or V3.0', keywords: ['birdnet', 'model', 'v2', 'v3', 'version', 'species count', 'ai'] },
   { id: 'sensitivity', section: 'detection', label: 'Sensitivity', description: 'Higher = more detections', keywords: ['sensitive', 'more detections', 'fewer detections', 'tuning'] },
   { id: 'confidence', section: 'detection', label: 'Confidence Threshold', description: 'Minimum confidence to report', keywords: ['cutoff', 'minimum', 'false positives', 'wrong', 'threshold', 'accuracy', 'score'] },
   { id: 'location_filter', section: 'detection', label: 'Location Filter', description: 'Higher = stricter location filtering', keywords: ['geomodel', 'range', 'occurrence', 'meta model', 'unlikely', 'region', 'threshold'] },

@@ -77,6 +77,42 @@ describe('SpeciesFilterModal', () => {
     expect(wrapper.emitted('close')).toBeFalsy()
   })
 
+  it('shows and removes an entry saved under a renamed species\' old name', async () => {
+    const onSave = vi.fn().mockResolvedValue()
+    const wrapper = mountModal({
+      modelValue: ['Dryobates villosus', 'Turdus migratorius'],
+      speciesList: [...mockSpecies, {
+        common_name: 'Hairy Woodpecker',
+        scientific_name: 'Leuconotopicus villosus',
+        other_names: ['Dryobates villosus']
+      }],
+      onSave
+    })
+    await flushPromises()
+
+    const row = wrapper.findAll('.cursor-pointer').find(r => r.text().includes('Hairy Woodpecker'))
+    expect(row.classes()).toContain('bg-blue-50')
+    await row.trigger('click')
+    expect(row.classes()).not.toContain('bg-blue-50')
+
+    await wrapper.findAll('button').find(btn => btn.text() === 'Save').trigger('click')
+    expect(onSave).toHaveBeenCalledWith(['Turdus migratorius'])
+  })
+
+  it('lists and removes a saved entry the current model does not have', async () => {
+    const onSave = vi.fn().mockResolvedValue()
+    const wrapper = mountModal({ modelValue: ['Moho braccatus'], onSave })
+    await flushPromises()
+
+    const row = wrapper.findAll('.cursor-pointer')[0]
+    expect(row.text()).toContain('Moho braccatus')
+    expect(row.text()).toContain('Not in the current model')
+    await row.trigger('click')
+
+    await wrapper.findAll('button').find(btn => btn.text() === 'Save').trigger('click')
+    expect(onSave).toHaveBeenCalledWith([])
+  })
+
   it('renders and searches localized display names', async () => {
     const wrapper = mountModal()
     await flushPromises()

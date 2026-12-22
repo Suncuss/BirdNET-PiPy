@@ -159,7 +159,7 @@ class BirdNetModel(BirdDetectionModel):
         """Return raw meta-model probabilities for one location/week.
 
         The meta-model interpreter only exists for the duration of a cache
-        miss — roughly once per week, when the ISO week (or the station
+        miss — roughly once per week, when the BirdNET week (or the station
         location) changes. Between misses the cached dict serves every call
         and the interpreter's ~20MB stays freed.
         """
@@ -215,7 +215,9 @@ class BirdNetModel(BirdDetectionModel):
     def _load_model(self):
         """Load the main TFLite model."""
         if self._model is None:
-            self._model = tflite.Interpreter(model_path=self.model_path, num_threads=2)
+            # One thread on purpose: a second one keeps ~38MB more resident for
+            # a 3% (Pi 5) to 10% (Zero 2W) faster run.
+            self._model = tflite.Interpreter(model_path=self.model_path, num_threads=1)
             self._model.allocate_tensors()
             self.input_layer_index = self._model.get_input_details()[0]['index']
             self.output_layer_index = self._model.get_output_details()[0]['index']

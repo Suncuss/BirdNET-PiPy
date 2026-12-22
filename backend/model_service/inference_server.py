@@ -32,7 +32,11 @@ from model_service.birdnet_v3_assets import (
     BirdNetV3AssetError,
     remove_legacy_birdnet_v3_files,
 )
-from model_service.label_utils import get_common_name, get_scientific_name
+from model_service.label_utils import (
+    expand_taxon_groups,
+    get_common_name,
+    get_scientific_name,
+)
 from model_service.location_filter import (
     GeoModelFilter,
     LocationFilter,
@@ -85,7 +89,7 @@ except Exception as exc:
     logger.error("Failed to load model", exc_info=True)
     raise
 
-# The V3.0 downloader wrote into the source tree. Cleanup is independent of
+# The V3.0 preview downloader wrote into the source tree. Cleanup is independent of
 # the selected model so stations that switched back to V2.4 also reclaim it.
 try:
     _removed_legacy_files = remove_legacy_birdnet_v3_files(
@@ -93,12 +97,12 @@ try:
     )
     if _removed_legacy_files:
         logger.info(
-            "Removed obsolete BirdNET V3.0 files",
+            "Removed obsolete BirdNET V3.0 preview files",
             extra={"paths": [str(path) for path in _removed_legacy_files]},
         )
 except BirdNetV3AssetError as exc:
     logger.warning(
-        "Obsolete BirdNET V3.0 files were not removed",
+        "Obsolete BirdNET V3.0 preview files were not removed",
         extra={"path": settings.LEGACY_MODEL_V3_PATH, "error": str(exc)},
     )
 
@@ -412,9 +416,10 @@ def process_audio_file(
     chunks_with_detections = 0
 
     # Normalize optional filter lists
-    allowed_species = allowed_species or []
-    blocked_species = blocked_species or []
-    included_species = included_species or []
+    # (expanded, so an entry saved under a species' old scientific name still works)
+    allowed_species = expand_taxon_groups(allowed_species)
+    blocked_species = expand_taxon_groups(blocked_species)
+    included_species = expand_taxon_groups(included_species)
 
     # Pre-compute loop-invariant values
     loc_active = location_context.source != 'disabled'

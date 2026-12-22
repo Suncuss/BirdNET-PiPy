@@ -19,7 +19,7 @@ class TestReadModelServiceStatus:
             "model": {
                 "type": "birdnet_v3",
                 "name": "BirdNET V3",
-                "version": "3.1",
+                "version": "3.0.1",
             },
             "location_filter": {
                 "state": "degraded",

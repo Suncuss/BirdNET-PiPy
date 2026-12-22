@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "name": "BirdNET+ V3.0",
+  "version": "3.0.1",
+  "source": {
+    "repository": "https://github.com/birdnet-team/birdnet-V3.0-dev",
+    "release": "https://zenodo.org/records/24362980",
+    "doi": "10.5281/zenodo.24362980",
+    "upstream_name": "BirdNET+ V3.0 Global 12K (version 3.0.1)"
+  },
+  "license": {
+    "spdx": "Apache-2.0",
+    "url": "https://www.apache.org/licenses/LICENSE-2.0"
+  },
+  "artifacts": {
+    "model": {
+      "filename": "BirdNET+_V3.0_Global_12K_FP16_pruned.onnx",
+      "size_bytes": 72317224,
+      "sha256": "feadeccc84feb021aeb9c51ec5288f6f5bd7065fe3773e2d48a69ea8a26b412a"
+    },
+    "labels": {
+      "filename": "BirdNET+_V3.0_Global_12K_Labels.csv",
+      "size_bytes": 8007144,
+      "sha256": "88d976477fac81127ac8ac4c215c37749d0a6537944112ea606d321317cb7640"
+    },
+    "license": {
+      "filename": "MODEL_LICENSE.txt",
+      "size_bytes": 11836,
+      "sha256": "42ee5f54ac7992463b34c9b4676923f955a3ce86c187fcf35ec8f009cc278dbc"
+    }
+  },
+  "contract": {
+    "sample_rate_hz": 32000,
+    "input": {
+      "name": "input",
+      "dtype": "tensor(float)",
+      "rank": 2
+    },
+    "predictions": {
+      "name": "predictions",
+      "dtype": "tensor(float)",
+      "classes": 11725,
+      "activation": "sigmoid",
+      "range": [
+        0.0,
+        1.0
+      ]
+    }
+  },
+  "precision": "FP16 pruned weights with FP32 input and output tensors",
+  "label_format": "comma-delimited CSV with scientific_name, common_name and taxon_group columns"
+}

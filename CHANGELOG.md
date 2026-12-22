@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+- Changed the V3 model option from the developer preview to the final BirdNET+ V3.0 release, with 11.7K species and more translated species names. This update is a larger download than usual. In our tests it was less sure of Eastern Phoebe than the preview; V2.4 remains the default.
+- Changed the location filter used with V3 to BirdNET+ Geomodel V4.1, which is stricter about species that are rare in your area or out of season. Its default threshold is now 0.1, and stations still on the old default of 0.15 are moved to it.
+- Fixed V3 rarely recognizing human voices, so the privacy filter let through clips it should have discarded.
+- Fixed "new species" and "rare species" notifications, and the allowed, blocked and always-include lists, treating a bird as a different species after its scientific name changed, for example Hairy Woodpecker.
+- Fixed the V2.4 location filter using the wrong week of the year. It ran up to a few weeks ahead by autumn and stopped following the season in December, letting summer birds through.
+- Fixed the setup wizard getting stuck on "the restart is taking longer than expected" on small Pis. It now restarts only when you pick a different model, and if a restart is slow it keeps waiting and reloads by itself.
+- Fixed some species, such as Red-winged Blackbird, showing the stock illustration because their Wikipedia photo was too large to download. The station now uses a smaller version of the photo instead.
+- Improved memory use on small Pis: the V2.4 model now runs on one thread, which makes each analysis slightly slower, and the web server runs a single worker process.
+
 ## [0.8.14] - 2026-12-20
 
 - Fixed many species showing only the stock illustration in the Gallery, and changed how bird photos are loaded: the station now fetches each species' photo once (by default from its Wikipedia article) and serves its own copy, so photos keep working when Wikimedia is busy, and the species page and Dashboard load a small photo instead of the full-size original. Some default photos change; photos you chose or uploaded are kept.

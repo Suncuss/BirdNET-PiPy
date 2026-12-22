@@ -11,7 +11,7 @@ from flask import jsonify, make_response, request, send_from_directory
 
 from core.logging_config import get_logger
 from core.utils import get_legacy_filename
-from model_service.label_utils import resolve_to_scientific_names
+from model_service.label_utils import is_shared_name, resolve_to_scientific_names
 
 logger = get_logger(__name__)
 
@@ -284,9 +284,10 @@ def _resolve_species_filter(name):
     When the resolver misses (unknown English string, legacy migration row),
     ``scientific_names`` is empty and we fall back to filtering by
     ``common_name`` so the user keeps access to data the species table doesn't
-    know about.
+    know about. The few names that models have used for different species go
+    the same way: the stored name finds the one this station recorded.
     """
     if not name:
         return [], None
-    scis = resolve_to_scientific_names(name)
+    scis = [] if is_shared_name(name) else resolve_to_scientific_names(name)
     return (scis, None) if scis else ([], name)

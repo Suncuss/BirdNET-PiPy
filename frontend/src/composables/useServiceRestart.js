@@ -187,6 +187,9 @@ export function useServiceRestart() {
    *   punctuation: this appends '...'. Unlike timeoutMessage/failureMessage,
    *   which are used verbatim
    * @param {string} options.timeoutMessage - restartError text shown when the wait times out
+   * @param {string|null} options.slowMessage - When set, maxWaitSeconds is not
+   *   a deadline: the banner switches to this text (used verbatim) and the
+   *   wait carries on until the server is back, so it never times out
    * @param {string} options.failureMessage - restartError text shown when the update failed
    * @param {string|null} options.progressUrl - Same-origin URL of the host's
    *   update-stage file (native updates pass '/update-progress', served
@@ -196,8 +199,8 @@ export function useServiceRestart() {
    *   endpoint absent (HA, older stack), server down, malformed body — is
    *   silently ignored and the last message stays.
    * @returns {Promise<boolean>} - Resolves true when service is back, false
-   *   when reset() cancelled the wait; rejects on timeout (RESTART_TIMEOUT)
-   *   or a detected failed update (UPDATE_FAILED)
+   *   when reset() cancelled the wait; rejects on timeout (RESTART_TIMEOUT,
+   *   unless slowMessage is set) or a detected failed update (UPDATE_FAILED)
    */
   const waitForRestart = async (options = {}) => {
     // Only one wait can be active per instance: starting a new one cancels
@@ -216,6 +219,7 @@ export function useServiceRestart() {
       autoReload = true,
       message = 'Services restarting',
       timeoutMessage = 'Restart is taking longer than expected. Try refreshing the page in a minute.',
+      slowMessage = null,
       failureMessage = 'Update failed — the system is still on the previous version. Check the system logs for details.',
       progressUrl = null
     } = options
@@ -290,12 +294,15 @@ export function useServiceRestart() {
       }
 
       const checkConnection = async () => {
-        const elapsedMs = Date.now() - startTime
+        const pastLimit = Date.now() - startTime >= maxWaitSeconds * 1000
 
-        if (elapsedMs >= maxWaitSeconds * 1000) {
-          logger.warn('Service restart taking longer than expected')
-          settleWithError('RESTART_TIMEOUT', timeoutMessage)
-          return
+        if (pastLimit) {
+          if (!slowMessage) {
+            logger.warn('Service restart taking longer than expected')
+            settleWithError('RESTART_TIMEOUT', timeoutMessage)
+            return
+          }
+          restartMessage.value = slowMessage
         }
 
         try {
@@ -333,7 +340,10 @@ export function useServiceRestart() {
 
           const advanced = identityAdvanced(expectation, baseline, payload)
 
-          const reconnected = identityMode ? advanced : sawOutage
+          // Without an identity, a restart that finished before the first
+          // probe looks like one that never began. A slowMessage wait has no
+          // deadline to end that, so at the limit it takes the server as is.
+          const reconnected = identityMode ? advanced : sawOutage || pastLimit
           if (!reconnected) {
             // Reachable, but still the old instance (or no outage observed
             // yet in fallback mode): the transition hasn't happened. This is

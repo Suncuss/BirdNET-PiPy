@@ -28,5 +28,11 @@ COPY --from=builder /app/dist /usr/share/nginx/html
 # Copy custom nginx configuration for SPA routing
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
+# One worker is plenty for a home station; the default starts one per CPU core,
+# which only costs memory on small Pis. The grep fails the build if the base
+# image ever changes the line.
+RUN sed -i 's/^worker_processes .*/worker_processes 1;/' /etc/nginx/nginx.conf \
+    && grep -qx 'worker_processes 1;' /etc/nginx/nginx.conf
+
 EXPOSE 80
 CMD ["nginx", "-g", "daemon off;"]

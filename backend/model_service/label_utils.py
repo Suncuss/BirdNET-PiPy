@@ -46,13 +46,15 @@ _sci_names: list[str] | None = None
 _common_to_idx: dict[str, int] | None = None
 _common_names: list[str] | None = None
 _synonym_to_idx: dict[str, int] | None = None
-# scientific_name -> every scientific_name denoting the same bird, for the ~159
-# species the label set carries twice after a taxonomy genus split (e.g.
-# "Little Ringed Plover" = Charadrius dubius + Thinornis dubius). Detections can
-# be stored under either key, so species-keyed reads must match them all.
-# Only ambiguous species get an entry; unambiguous ones (the other ~11.4k) are
-# absent and resolve to themselves — see _build_taxon_groups.
+# scientific_name -> every scientific_name denoting the same species, for those
+# the bundled models have named differently (e.g. "Little Ringed Plover" =
+# Charadrius dubius + Thinornis dubius). Detections can be stored under either
+# key, so species-keyed reads must match them all. Built from the table's
+# renamed_to column, which points each older name at the current one; names
+# without an entry resolve to themselves.
 _sci_to_group: dict[str, tuple[str, ...]] | None = None
+# casefolded English names that bundled models have used for different species
+_shared_names: set[str] | None = None
 _in_v2: list[bool] | None = None
 _in_v3: list[bool] | None = None
 _loading_lock = _native_lock()
@@ -62,88 +64,12 @@ _lang_columns: dict[str, list[str]] = {}
 _lang_lock = _native_lock()
 
 
-def _epithet_stem(sci_name: str) -> str:
-    """Gender-neutral stem of a binomial's specific epithet.
-
-    A genus rename keeps the epithet but may re-agree its gender with the new
-    genus (``Accipiter badius`` -> ``Tachyspiza badia``, ``Cossypha caffra`` ->
-    ``Dessonornis caffer``), so comparing raw epithets misses those pairs.
-    Returns '' for anything that isn't a binomial, which never matches.
-    """
-    parts = sci_name.strip().split()
-    if len(parts) < 2:
-        return ''
-    epithet = parts[-1].lower()
-    # -er/-ra/-rum adjectives syncopate the masculine: caffer <-> caffra.
-    if epithet.endswith('er') and len(epithet) - 2 >= 3:
-        return epithet[:-2] + 'r'
-    for suffix in ('us', 'um', 'is', 'a', 'e', 'i'):
-        if epithet.endswith(suffix) and len(epithet) - len(suffix) >= 3:
-            return epithet[:-len(suffix)]
-    return epithet
-
-
-def _build_taxon_groups(sci_names, name_to_idxs):
-    """Group scientific names that denote one bird under a renamed genus.
-
-    Two rows are the same bird when they share an English name *and* the same
-    gender-neutral epithet stem. Requiring **both** is what separates a genus
-    rename from a common-name collision:
-
-    * ``Charadrius nivosus`` / ``Anarhynchus nivosus`` — linked only by the
-      "Snowy Plover" label (their canonical common_names differ), same stem,
-      so they merge. Matching on common_name alone missed these.
-    * ``Coragyps atratus`` / ``Aegypius monachus`` — both labelled "Black
-      Vulture", different stems, so they stay apart. Likewise ``Incilius
-      nebulifer`` / ``Incilius valliceps`` ("Gulf Coast Toad"), two live V3
-      classes. Matching on a shared name alone would have merged both.
-
-    Returns ``{sci_name: (sci_name, ...)}`` holding only the ambiguous species
-    (~159 of ~11.7k); everything else is absent and resolves to itself, which
-    keeps this map ~30KB instead of a per-species entry.
-    """
-    parent: dict[int, int] = {}
-
-    def find(i: int) -> int:
-        while parent.setdefault(i, i) != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
-
-    stems = [_epithet_stem(name) for name in sci_names]
-    for idxs in name_to_idxs.values():
-        if len(idxs) < 2:
-            continue
-        by_stem: dict[str, int] = {}
-        for i in idxs:
-            stem = stems[i]
-            if not stem:
-                continue
-            first = by_stem.setdefault(stem, i)
-            if first != i:
-                root_a, root_b = find(first), find(i)
-                if root_a != root_b:
-                    parent[root_a] = root_b
-
-    members: dict[int, list[int]] = {}
-    for i in list(parent):
-        members.setdefault(find(i), []).append(i)
-
-    groups: dict[str, tuple[str, ...]] = {}
-    for group in members.values():
-        if len(group) < 2:
-            continue
-        names = tuple(sci_names[i] for i in sorted(group))
-        for i in group:
-            groups[sci_names[i]] = names
-    return groups
-
-
 def _ensure_loaded() -> None:
     """Load species metadata + index on first access (thread-safe).
 
-    Reads the canonical columns plus ``label_en`` and ``label_en_uk`` to build
-    a case-folded English-synonym index. Other ``label_*`` translation columns
+    Reads the canonical columns plus ``label_en``, ``label_en_uk`` and
+    ``former_name`` (the English name an earlier bundled V3 model used) to
+    build a case-folded English-synonym index. Other ``label_*`` translation columns
     are loaded lazily by :func:`_ensure_language_loaded` on first request.
 
     The CSV parse and its log lines run OUTSIDE _loading_lock: nothing that
@@ -151,7 +77,7 @@ def _ensure_loaded() -> None:
     cold-start callers may parse twice; the loser is discarded at publish.
     """
     global _sci_to_idx, _sci_names, _common_to_idx, _common_names
-    global _synonym_to_idx, _sci_to_group, _in_v2, _in_v3
+    global _synonym_to_idx, _sci_to_group, _shared_names, _in_v2, _in_v3
     if _sci_to_idx is not None:
         return
 
@@ -159,11 +85,11 @@ def _ensure_loaded() -> None:
     sci_names: list[str] = []
     common_to_idx: dict[str, int] = {}
     common_names: list[str] = []
-    # casefold(english name) -> [row idx, ...], over canonical common_names
-    # and label_en/label_en_uk alike. Feeds _build_taxon_groups after the
-    # loop and is dropped afterwards; the synonym indexes below can't serve
-    # that job because they keep only one idx per name.
-    name_to_idxs: dict[str, list[int]] = {}
+    # current sci name -> [sci name, ...] of every row it covers, in row order
+    names_by_current: dict[str, list[str]] = {}
+    # casefold(name a model has stored detections under) -> current sci name
+    name_owner: dict[str, str] = {}
+    shared_names: set[str] = set()
     in_v2: list[bool] = []
     in_v3: list[bool] = []
     # Collected during the row loop and merged afterwards so that
@@ -189,27 +115,29 @@ def _ensure_loaded() -> None:
                     # Two rows sharing a canonical common_name would still
                     # collide here, but that's an authoritative ambiguity in
                     # the species table itself.
-                    folded = common.casefold()
-                    canonical_synonyms[folded] = idx
-                    name_to_idxs.setdefault(folded, []).append(idx)
-                for col in ('label_en', 'label_en_uk'):
+                    canonical_synonyms[common.casefold()] = idx
+                current = row.get('renamed_to') or sci
+                names_by_current.setdefault(current, []).append(sci)
+                v2_name = row.get('label_en') if row.get('in_v2') == 'True' else ''
+                for name in (common, v2_name, row.get('former_name')):
+                    if name and name_owner.setdefault(name.casefold(), current) != current:
+                        shared_names.add(name.casefold())
+                for col in ('label_en', 'label_en_uk', 'former_name'):
                     val = (row.get(col) or '').strip()
                     if val:
                         # Aliases use setdefault — first occurrence wins
                         # when nothing canonical claims the same key.
-                        folded_alias = val.casefold()
-                        alias_synonyms.setdefault(folded_alias, idx)
-                        # All appends for one row are consecutive, so this
-                        # dedupes label_en == common_name (the usual case).
-                        seen_idxs = name_to_idxs.setdefault(folded_alias, [])
-                        if not seen_idxs or seen_idxs[-1] != idx:
-                            seen_idxs.append(idx)
+                        alias_synonyms.setdefault(val.casefold(), idx)
                 in_v2.append(row.get('in_v2') == 'True')
                 in_v3.append(row.get('in_v3') == 'True')
 
         # Merge: aliases first, then canonical so canonical always wins.
         synonym_to_idx: dict[str, int] = {**alias_synonyms, **canonical_synonyms}
-        sci_to_group = _build_taxon_groups(sci_names, name_to_idxs)
+        sci_to_group = {
+            sci: tuple(names)
+            for names in names_by_current.values() if len(names) > 1
+            for sci in names
+        }
         logger.info(
             "Loaded species table",
             extra={
@@ -222,6 +150,7 @@ def _ensure_loaded() -> None:
         logger.exception("Failed to load species table from %s", _SPECIES_TABLE_PATH)
         synonym_to_idx = {}
         sci_to_group = {}
+        shared_names = set()
 
     with _loading_lock:
         if _sci_to_idx is not None:
@@ -230,6 +159,7 @@ def _ensure_loaded() -> None:
         _common_names = common_names
         _synonym_to_idx = synonym_to_idx
         _sci_to_group = sci_to_group
+        _shared_names = shared_names
         _in_v2 = in_v2
         _in_v3 = in_v3
         _sci_names = sci_names
@@ -283,13 +213,14 @@ def _ensure_language_loaded(language: str) -> list[str] | None:
 def clear_species_cache() -> None:
     """Reset the loaded species table. Used by tests."""
     global _sci_to_idx, _sci_names, _common_to_idx, _common_names
-    global _synonym_to_idx, _sci_to_group, _in_v2, _in_v3
+    global _synonym_to_idx, _sci_to_group, _shared_names, _in_v2, _in_v3
     _sci_to_idx = None
     _sci_names = None
     _common_to_idx = None
     _common_names = None
     _synonym_to_idx = None
     _sci_to_group = None
+    _shared_names = None
     _in_v2 = None
     _in_v3 = None
     _lang_columns.clear()
@@ -327,9 +258,9 @@ def resolve_to_scientific_name(name: str | None) -> str | None:
     """Resolve an English bird name to its canonical scientific name.
 
     Accepts any English variant carried by the species table: the canonical
-    ``common_name`` (built from V3.1), the V2.4 English label (``label_en``),
-    or the UK English variant (``label_en_uk``). Matching is case-insensitive
-    and trims surrounding whitespace.
+    ``common_name`` (built from V3.0), the V2.4 English label (``label_en``),
+    the UK English variant (``label_en_uk``) or a ``former_name``. Matching is
+    case-insensitive and trims surrounding whitespace.
 
     Used at API ingress so a route param like ``/api/bird/Eurasian Blackbird``
     can be served by querying the DB on the stable ``Turdus merula`` key.
@@ -346,17 +277,16 @@ def resolve_to_scientific_name(name: str | None) -> str | None:
 def resolve_to_scientific_names(name: str | None) -> list[str]:
     """Resolve an English bird name to *every* scientific name denoting it.
 
-    Like :func:`resolve_to_scientific_name`, but for the ~159 species the model
-    label set carries under two scientific names after a taxonomy genus split
-    (e.g. "Little Ringed Plover" = ``Charadrius dubius`` + ``Thinornis
-    dubius``) it returns both, not just the singular resolver's winner.
+    Like :func:`resolve_to_scientific_name`, but for a renamed species (e.g.
+    "Little Ringed Plover" = ``Charadrius dubius`` + ``Thinornis dubius``) it
+    returns every name, not just the singular resolver's winner.
     Detections can be stored under either key — whichever the model emitted at
     the time — so species-keyed reads must match them all or the detail page
     blanks out on history the station really recorded.
 
-    Siblings come from :func:`_build_taxon_groups`, which pairs rows on a
-    shared English name *and* a matching epithet stem, so a common name two
-    genuinely different birds share (e.g. "Black Vulture") does not merge them.
+    Siblings come from the table's ``renamed_to`` column, not from shared names,
+    so an English name two different birds share (e.g. "Black Vulture") does not
+    merge them.
 
     The resolved winner (matching the singular resolver) is returned first for
     a stable representative; any siblings follow in CSV order. Returns an empty
@@ -375,12 +305,25 @@ def resolve_to_scientific_names(name: str | None) -> list[str]:
     return [primary] + [s for s in siblings if s != primary]
 
 
-def same_taxon_group(sci_name: str | None) -> tuple[str, ...]:
-    """Every scientific name denoting the same bird as ``sci_name``.
+def is_shared_name(name: str) -> bool:
+    """Whether bundled models have used this English name for different species,
+    e.g. "Gulf Coast Toad": Incilius valliceps in V2.4, I. nebulifer in V3.0."""
+    _ensure_loaded()
+    return name.strip().casefold() in _shared_names
 
-    A 1-tuple for the ~11.4k unambiguous species, the full set for the ~159 the
-    label set carries twice after a genus rename. Unknown or unlisted names come
-    back as a 1-tuple of themselves, so callers can group unconditionally
+
+def expand_taxon_groups(sci_names) -> frozenset[str]:
+    """Every name denoting any of ``sci_names``, for matching a user's species
+    list against whichever name the active model uses. Empty in, empty out,
+    without loading the species table."""
+    return frozenset(alias for name in sci_names or () for alias in same_taxon_group(name))
+
+
+def same_taxon_group(sci_name: str | None) -> tuple[str, ...]:
+    """Every scientific name denoting the same species as ``sci_name``.
+
+    The full set for a renamed species. Any other name, listed or not, comes
+    back as a 1-tuple of itself, so callers can group unconditionally
     without special-casing legacy or migrated rows. Both members of a group
     return the identical tuple, making ``group[0]`` a stable merge key.
     """
@@ -394,18 +337,21 @@ def get_species_list(model_type: str) -> list[dict]:
     """Return species for a given model type.
 
     Returns list of dicts with 'scientific_name' and 'common_name' keys,
-    sorted by common name.
+    sorted by common name. Renamed species also carry 'other_names', the
+    scientific names a saved list or older detections may use for them.
     """
     from config.constants import ModelType
 
     _ensure_loaded()
     flags = _in_v3 if model_type == ModelType.BIRDNET_V3.value else _in_v2
 
-    species = [
-        {'scientific_name': sci, 'common_name': _common_names[idx]}
-        for sci, idx in _sci_to_idx.items()
-        if flags[idx]
-    ]
+    species = []
+    for sci, idx in _sci_to_idx.items():
+        if flags[idx]:
+            entry = {'scientific_name': sci, 'common_name': _common_names[idx]}
+            if sci in _sci_to_group:
+                entry['other_names'] = [n for n in _sci_to_group[sci] if n != sci]
+            species.append(entry)
     species.sort(key=lambda s: s['common_name'])
     return species
 
@@ -435,7 +381,7 @@ def get_common_name(label: str) -> str:
 
 # First words of a scientific name that mean a person, not a species. V2.4
 # labels human sounds "Human vocal", "Human non-vocal" and "Human whistle";
-# V3.1 has "Homo sapiens" (human) and "Homo Sapiens" (Human vocal).
+# V3.0 has "Homo sapiens" (Human).
 _HUMAN_GENERA = frozenset({'homo', 'human'})
 
 
@@ -456,7 +402,7 @@ def is_human_label(label: str) -> bool:
 def parse_geomodel_labels(path: str) -> list[tuple[str, str, str]]:
     """Parse geomodel tab-delimited labels file.
 
-    Format: speciesCode<TAB>scientificName<TAB>commonName
+    Format: birdnetId<TAB>scientificName<TAB>commonName
 
     Returns:
         List of (species_code, scientific_name, common_name) tuples
@@ -478,20 +424,24 @@ def parse_geomodel_labels(path: str) -> list[tuple[str, str, str]]:
     return labels
 
 
-def parse_v3_labels(path: str) -> list[tuple[str, str]]:
-    """Parse V3.1 semicolon-delimited CSV labels file.
+# V3.0 taxon groups that are sounds, not animals (gun, engine, music, ...).
+NON_ANIMAL_GROUPS = frozenset({'Anthropogenic', 'Geophony', 'Music'})
 
-    CSV format: idx;id;sci_name;com_name;class;order
+
+def parse_v3_labels(path: str) -> list[tuple[str, str, str]]:
+    """Parse the BirdNET+ V3.0 comma-delimited labels CSV.
+
+    Uses the ``scientific_name``, ``common_name`` and ``taxon_group`` columns.
 
     Returns:
-        List of (scientific_name, common_name) tuples.
+        List of (scientific_name, common_name, taxon_group) tuples in model
+        output order.
     """
     labels = []
     with open(path, newline='', encoding='utf-8-sig') as f:
-        reader = csv.DictReader(f, delimiter=';')
-        for row in reader:
-            sci = row.get('sci_name', '').strip()
-            com = row.get('com_name', '').strip()
+        for row in csv.DictReader(f):
+            sci = (row.get('scientific_name') or '').strip()
+            com = (row.get('common_name') or '').strip()
             if sci and com:
-                labels.append((sci, com))
+                labels.append((sci, com, (row.get('taxon_group') or '').strip()))
     return labels

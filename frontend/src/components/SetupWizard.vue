@@ -424,14 +424,6 @@
             </div>
           </div>
 
-          <!-- Restart timeout notice (not a failure - settings were saved) -->
-          <div
-            v-else-if="serviceRestart.restartError.value"
-            class="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-md text-sm text-amber-800"
-          >
-            {{ serviceRestart.restartError.value }}
-          </div>
-
           <!-- Back / Finish buttons -->
           <div class="flex gap-3">
             <button
@@ -457,10 +449,11 @@
 
 <script>
 import { ref, computed } from 'vue'
-import { captureRestartBaseline, isRestartTimeoutError, requestRestart, useServiceRestart } from '@/composables/useServiceRestart'
+import { captureRestartBaseline, requestRestart, useServiceRestart } from '@/composables/useServiceRestart'
 import { useSettings } from '@/composables/useSettings'
 import { limitDecimals, sanitizeLabel } from '@/utils/inputHelpers'
 import { FILTER_DEFAULTS, MODEL_TYPES, modelTypeOptions } from '@/utils/modelDefaults'
+import { waitForServicesReady } from '@/utils/serviceReadiness'
 import { WELCOME_PENDING_KEY } from '@/utils/storageKeys'
 import Spinner from '@/components/Spinner.vue'
 import api, { createLongRequest } from '@/services/api'
@@ -481,6 +474,9 @@ export default {
   setup() {
     // Composables
     const serviceRestart = useServiceRestart()
+    // Sticky across Finish clicks: if a save changed the model but its restart
+    // never got going, the retry's save reports no change yet still needs one.
+    let restartNeeded = false
     const settingsStore = useSettings()
 
     const step = ref(1)
@@ -644,6 +640,11 @@ export default {
           configured: true
         }
 
+        // Noted before the save: if its response is lost, the retry's save
+        // reports no change.
+        if (settings.model?.type && settings.model.type !== modelType.value) {
+          restartNeeded = true
+        }
         settings.model = { ...settings.model, type: modelType.value }
         settings.detection = {
           ...settings.detection,
@@ -705,6 +706,9 @@ export default {
 
         // Save everything in one PUT
         const { data: saveResult } = await api.put('/settings', settings)
+        if (saveResult?.changes?.full_restart_required !== false) {
+          restartNeeded = true
+        }
 
         // Check that timezone was resolved
         const savedLocation = saveResult?.settings?.location || settings.location
@@ -716,6 +720,17 @@ export default {
         }
 
         sessionStorage.setItem(WELCOME_PENDING_KEY, '1')
+
+        // Everything but a model change applies live: the recorder is waiting
+        // for a location and starts by itself.
+        if (!restartNeeded) {
+          serviceRestart.restartMessage.value = 'Settings saved — starting BirdNET-PiPy...'
+          await waitForServicesReady({
+            onProgress: (text) => { serviceRestart.restartMessage.value = `${text}...` }
+          })
+          window.location.reload()
+          return
+        }
 
         // Trigger restart. A failure here is NOT a save failure — the PUT
         // above already succeeded — so it gets its own message instead of
@@ -737,15 +752,12 @@ export default {
           baseline: baseline || triggerBaseline,
           autoReload: true,
           message: 'Settings saved — starting BirdNET-PiPy',
-          // A timeout is not a save failure: the PUT already succeeded.
-          timeoutMessage: 'Settings saved — the restart is taking longer than expected. Refresh the page in a minute.'
+          slowMessage: 'Settings saved — the restart is taking longer than usual, which is normal on a small Pi. This page will reload by itself when the station is ready.'
         })
       } catch (error) {
         saving.value = false
-        if (!isRestartTimeoutError(error)) {
-          console.error('Setup save error:', error)
-          errorMessage.value = 'Failed to save settings. Please try again.'
-        }
+        console.error('Setup save error:', error)
+        errorMessage.value = 'Failed to save settings. Please try again.'
       }
     }
 

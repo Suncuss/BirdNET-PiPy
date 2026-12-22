@@ -1,23 +1,28 @@
 """Memory and behavior regression tests for the species label cache."""
 
+import csv
 import sys
 import types
 
 import pytest
 
 from model_service import label_utils
+from model_service.ebird_codes_lookup import get_ebird_code
 from model_service.label_utils import (
     _ensure_language_loaded,
     _ensure_loaded,
     clear_species_cache,
+    expand_taxon_groups,
     get_common_name,
     get_localized_name,
     get_localized_name_from_english,
     get_species_list,
     is_human_label,
+    is_shared_name,
     parse_geomodel_labels,
     resolve_to_scientific_name,
     resolve_to_scientific_names,
+    same_taxon_group,
 )
 
 
@@ -198,7 +203,85 @@ class TestResolveToScientificNames:
         # two species into one detail card. Same for Rusty-breasted Whistler.
         assert len(resolve_to_scientific_names('Gulf Coast Toad')) == 1
         assert len(resolve_to_scientific_names('Rusty-breasted Whistler')) == 1
-        assert len(resolve_to_scientific_names('Green-winged Teal')) == 1
+
+    @pytest.mark.parametrize('english, names', [
+        ('Hairy Woodpecker', {'Dryobates villosus', 'Leuconotopicus villosus'}),
+        ("Cooper's Hawk", {'Accipiter cooperii', 'Astur cooperii'}),
+        ('Winter Wren', {'Troglodytes hiemalis', 'Nannus hiemalis'}),
+        ('Yellow-billed Magpie', {'Pica nuttalli', 'Pica nuttallii'}),   # spelling fix
+        ('Green-winged Teal', {'Anas carolinensis', 'Anas crecca'}),     # split, then lumped
+        ('Siberian Sand Plover', {'Charadrius mongolus', 'Anarhynchus mongolus'}),  # genus moved
+        ('Cream-bellied Fruit Dove', {'Ptilinopus merrilli', 'Ramphiculus merrilli'}),
+        ('Sperm Whale', {'Physeter catodon', 'Physeter macrocephalus'}),   # synonym
+    ])
+    def test_names_from_earlier_models_stay_linked(self, english, names):
+        assert set(resolve_to_scientific_names(english)) == names
+        for name in names:
+            assert set(same_taxon_group(name)) == names
+
+    def test_rows_sharing_an_ebird_code_are_linked(self):
+        _ensure_loaded()
+        by_code = {}
+        for sci in label_utils._sci_to_idx:
+            if code := get_ebird_code(sci):
+                by_code.setdefault(code, set()).add(sci)
+        for code, names in by_code.items():
+            assert names <= set(same_taxon_group(min(names))), code
+
+    def test_every_genus_rename_in_the_table_is_linked(self):
+        """Guards the hand-kept renamed_to column when the table is updated: rows
+        sharing an English name and the start of their epithet are one species."""
+        rows = {}
+        with open(label_utils._SPECIES_TABLE_PATH, encoding='utf-8') as f:
+            for row in csv.DictReader(f, delimiter=';'):
+                sci = row['sci_name']
+                for col in ('common_name', 'label_en', 'label_en_uk'):
+                    if row[col] and ' ' in sci:
+                        key = row[col].casefold(), sci.split()[-1][:3]
+                        rows.setdefault(key, set()).add(sci)
+        for key, names in rows.items():
+            assert names <= set(same_taxon_group(min(names))), key
+
+    def test_every_label_leads_back_to_its_species(self):
+        """A page opened by the name a model stores must find that species, or be
+        known as shared so the lookup filters on the stored name instead."""
+        from config import settings
+        from model_service.label_utils import NON_ANIMAL_GROUPS, parse_v3_labels
+
+        with open(settings.LABELS_PATH, encoding='utf-8') as f:
+            labels = [tuple(line.rstrip('\n').split('_', 1)) for line in f]
+        labels += [(sci, common) for sci, common, group in parse_v3_labels(settings.LABELS_V3_PATH)
+                   if group not in NON_ANIMAL_GROUPS]
+        for sci, common in labels:
+            assert is_shared_name(common) or sci in resolve_to_scientific_names(common), (sci, common)
+
+        assert is_shared_name('Gulf Coast Toad')
+        assert not is_shared_name('Black Vulture')
+
+    def test_no_group_merges_two_species_one_model_tells_apart(self):
+        for model in ('birdnet', 'birdnet_v3'):
+            live = [s['scientific_name'] for s in get_species_list(model)]
+            seen = {}
+            for name in live:
+                other = seen.setdefault(same_taxon_group(name)[0], name)
+                assert other == name, (model, other, name)
+
+    def test_former_english_name_still_resolves(self):
+        assert 'Anas crecca' in resolve_to_scientific_names('Eurasian Teal')
+
+    def test_every_v3_animal_is_in_the_species_table(self):
+        from config import settings
+        from model_service.label_utils import NON_ANIMAL_GROUPS, parse_v3_labels
+
+        animals = {(sci, common) for sci, common, group in parse_v3_labels(settings.LABELS_V3_PATH)
+                   if group not in NON_ANIMAL_GROUPS}
+        assert animals == {(s['scientific_name'], s['common_name'])
+                           for s in get_species_list('birdnet_v3')}
+
+    def test_expand_taxon_groups(self):
+        assert expand_taxon_groups(['Dryobates villosus', 'Turdus migratorius']) == {
+            'Dryobates villosus', 'Leuconotopicus villosus', 'Turdus migratorius'}
+        assert expand_taxon_groups([]) == expand_taxon_groups(None) == frozenset()
 
     def test_group_is_symmetric_from_either_english_name(self):
         # Both English names of a split resolve to the same set, so which page
@@ -324,18 +407,17 @@ class TestIsHumanLabel:
 
         with open(settings.LABELS_PATH) as f:
             v24 = [line.strip() for line in f if line.strip()]
-        v31 = [f'{sci}_{common}' for sci, common in parse_v3_labels(settings.LABELS_V3_PATH)]
+        v30 = [f'{sci}_{common}' for sci, common, _group in parse_v3_labels(settings.LABELS_V3_PATH)]
 
         assert {label for label in v24 if is_human_label(label)} == {
             'Human non-vocal_Human non-vocal',
             'Human vocal_Human vocal',
             'Human whistle_Human whistle',
         }
-        assert {label for label in v31 if is_human_label(label)} == {
-            'Homo sapiens_human',
-            'Homo Sapiens_Human vocal',
+        assert {label for label in v30 if is_human_label(label)} == {
+            'Homo sapiens_Human',
         }
         # Whatever the genus spelling, a label that calls itself human is one
-        for label in v24 + v31:
+        for label in v24 + v30:
             if 'human' in get_common_name(label).lower():
                 assert is_human_label(label), label

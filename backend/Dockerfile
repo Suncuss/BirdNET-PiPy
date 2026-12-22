@@ -20,7 +20,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     pip install numpy==1.26.4 && \
     pip install -r requirements.txt
 
-# Release gate: validate the bundled V3.1 model and geomodel against their
+# Release gate: validate the bundled V3.0 model and geomodel against their
 # pinned manifests (sha256, shapes) on every build. This stage is not shipped;
 # the runtime stage copies its marker file, which is what makes BuildKit run
 # it. It only re-runs when a validator or a bundled asset changes.
@@ -34,7 +34,7 @@ COPY model_service/label_utils.py \
      model_service/birdnet_v3_assets.py \
      ./model_service/
 COPY model_service/models/geomodel ./model_service/models/geomodel
-COPY model_service/models/v3.1 ./model_service/models/v3.1
+COPY model_service/models/v3.0.1 ./model_service/models/v3.0.1
 RUN python -m model_service.geomodel_assets && \
     python -m model_service.birdnet_v3_assets && \
     touch /assets-validated

@@ -135,3 +135,19 @@ class TestGetRecentDetectionCount:
         count = test_db_manager.get_recent_detection_count(
             'Turdus migratorius', days=7, before_timestamp='2024-06-15T10:00:00')
         assert count == 0
+
+
+class TestRenamedSpeciesCounts:
+    """History under a bird's old scientific name counts, so a model update
+    that renames it doesn't announce it as new or rare."""
+
+    def test_counts_include_the_other_name(self, test_db_manager):
+        insert(test_db_manager, 'Dryobates villosus', 'Hairy Woodpecker', '2024-06-15T08:00:00')
+        insert(test_db_manager, 'Leuconotopicus villosus', 'Hairy Woodpecker', '2024-06-15T09:00:00')
+        insert(test_db_manager, 'Dryobates pubescens', 'Downy Woodpecker', '2024-06-15T09:30:00')
+
+        now = '2024-06-15T09:00:00'
+        for name in ('Leuconotopicus villosus', 'Dryobates villosus'):
+            assert test_db_manager.get_species_total_count(name, before_timestamp=now) == 2
+            assert test_db_manager.get_today_detection_count(name, before_timestamp=now) == 2
+            assert test_db_manager.get_recent_detection_count(name, before_timestamp=now) == 2

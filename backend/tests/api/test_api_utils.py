@@ -266,6 +266,22 @@ class TestResolveSpeciesFilter:
         assert scis == []
         assert common == 'Totally Unknown Bird'
 
+    @pytest.mark.parametrize('recorded', ['Incilius valliceps', 'Incilius nebulifer'])
+    def test_name_two_models_use_differently_finds_the_recorded_species(
+            self, test_db_manager, recorded):
+        """V2.4 and V3.0 call different species "Gulf Coast Toad"; the page must
+        open whichever this station recorded."""
+        from core.api_utils import _resolve_species_filter
+        test_db_manager.insert_detection({
+            'timestamp': '2024-06-15T08:00:00', 'group_timestamp': '2024-06-15T08:00:00',
+            'scientific_name': recorded, 'common_name': 'Gulf Coast Toad',
+            'confidence': 0.9, 'latitude': 0, 'longitude': 0,
+            'cutoff': 0.5, 'sensitivity': 1.0, 'overlap': 0.0,
+        })
+        scis, common = _resolve_species_filter('Gulf Coast Toad')
+        details = test_db_manager.get_bird_details(common, scientific_name=scis)
+        assert details['scientific_name'] == recorded
+
     def test_empty_name_filters_nothing(self):
         from core.api_utils import _resolve_species_filter
         assert _resolve_species_filter('') == ([], None)

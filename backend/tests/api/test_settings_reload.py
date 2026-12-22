@@ -54,7 +54,7 @@ def test_partial_schedule_merges_before_validation(api_client):
 def test_model_aware_threshold_defaults_are_server_owned(api_client):
     response = api_client.put('/api/settings', json={'model': {'type': 'birdnet_v3'}})
     assert response.status_code == 200
-    assert response.get_json()['settings']['detection']['species_filter_threshold'] == 0.15
+    assert response.get_json()['settings']['detection']['species_filter_threshold'] == 0.1
     assert response.get_json()['changes']['full_restart_required'] is True
 
 

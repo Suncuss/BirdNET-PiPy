@@ -29,12 +29,16 @@ const mockRestartState = vi.hoisted(() => ({
 vi.mock('@/composables/useServiceRestart', () => ({
   requestRestart: mockRequestRestart,
   captureRestartBaseline: mockCaptureBaseline,
-  isRestartTimeoutError: (error) => error?.message === 'RESTART_TIMEOUT',
   useServiceRestart: () => ({
     ...mockRestartState,
     waitForRestart: mockWaitForRestart,
     reset: vi.fn()
   })
+}))
+
+const mockWaitForServicesReady = vi.hoisted(() => vi.fn().mockResolvedValue(true))
+vi.mock('@/utils/serviceReadiness', () => ({
+  waitForServicesReady: mockWaitForServicesReady
 }))
 
 // Mock the useAppStatus composable
@@ -47,9 +51,11 @@ vi.mock('@/composables/useAppStatus', () => ({
 
 describe('SetupWizard', () => {
   let fetchMock
+  let reloadMock
 
   beforeEach(() => {
     vi.clearAllMocks()
+    reloadMock = vi.spyOn(window.location, 'reload').mockImplementation(() => {})
     useSettings().resetState()
     mockRestartState.isRestarting.value = false
     mockRestartState.restartMessage.value = ''
@@ -223,15 +229,14 @@ describe('SetupWizard', () => {
   })
 
   describe('Step 3: Model', () => {
-    it('shows both model options with the FP16 preview and RAM guidance', async () => {
+    it('shows both model options with the RAM guidance', async () => {
       const wrapper = mountWizard()
       await goToStep3(wrapper)
 
       expect(wrapper.text()).toContain('Detection Model')
       expect(wrapper.text()).toContain('BirdNET v2.4')
-      expect(wrapper.text()).toContain('BirdNET v3.1')
-      expect(wrapper.text()).toContain('developer preview')
-      expect(wrapper.text()).toContain('Bundled FP16')
+      expect(wrapper.text()).toContain('BirdNET v3.0')
+      expect(wrapper.text()).toContain('11.7K species')
       expect(wrapper.text()).toContain('1 GB+ RAM recommended')
       expect(wrapper.text()).toContain('You can change this later in Settings')
     })
@@ -367,13 +372,13 @@ describe('SetupWizard', () => {
       expect(captured.settings.detection.species_filter_threshold).toBe(0.03)
     })
 
-    it('saves v3.1 selection with matching filter threshold', async () => {
+    it('saves v3.0 selection with matching filter threshold', async () => {
       const captured = setupSaveMocks()
 
       const wrapper = mountWizard()
       await goToStep3(wrapper)
 
-      const v3Card = wrapper.findAll('button').find(b => b.text().includes('BirdNET v3.1'))
+      const v3Card = wrapper.findAll('button').find(b => b.text().includes('BirdNET v3.0'))
       await v3Card.trigger('click')
 
       const finishButton = wrapper.findAll('button').find(b => b.text() === 'Finish')
@@ -381,27 +386,91 @@ describe('SetupWizard', () => {
       await flushPromises()
 
       expect(captured.settings.model.type).toBe('birdnet_v3')
-      expect(captured.settings.detection.species_filter_threshold).toBe(0.15)
+      expect(captured.settings.detection.species_filter_threshold).toBe(0.1)
     })
 
-    it('shows timeout notice, not a save error, when the restart outlasts the wait', async () => {
-      setupSaveMocks()
-      // Honor the composable's timeout contract: set restartError from the
-      // caller's timeoutMessage, then reject with RESTART_TIMEOUT.
-      mockWaitForRestart.mockImplementationOnce(({ timeoutMessage }) => {
-        mockRestartState.restartError.value = timeoutMessage
-        return Promise.reject(new Error('RESTART_TIMEOUT'))
+    describe('restarting only when needed', () => {
+      const saved = (fullRestart, timezone = 'America/New_York') => ({
+        settings: { location: { configured: true, timezone } },
+        changes: { full_restart_required: fullRestart }
+      })
+      const clickFinish = async (wrapper) => {
+        await wrapper.findAll('button').find(b => b.text() === 'Finish').trigger('click')
+        await flushPromises()
+      }
+
+      it('waits for the services and reloads, without a restart, when the model is unchanged', async () => {
+        setupSaveMocks({ putResponse: saved(false) })
+        let servicesUp
+        mockWaitForServicesReady.mockReturnValueOnce(new Promise(resolve => { servicesUp = resolve }))
+
+        const wrapper = mountWizard()
+        await goToStep3(wrapper)
+        await clickFinish(wrapper)
+
+        expect(mockRestartState.restartMessage.value).toContain('Settings saved')
+        expect(reloadMock).not.toHaveBeenCalled()
+
+        servicesUp(true)
+        await flushPromises()
+
+        expect(reloadMock).toHaveBeenCalledTimes(1)
+        expect(mockRequestRestart).not.toHaveBeenCalled()
+        expect(mockWaitForRestart).not.toHaveBeenCalled()
       })
 
-      const wrapper = mountWizard()
-      await goToStep3(wrapper)
+      it('restarts when the model changed, and keeps waiting if it is slow', async () => {
+        setupSaveMocks({ putResponse: saved(true) })
 
-      const finishButton = wrapper.findAll('button').find(b => b.text() === 'Finish')
-      await finishButton.trigger('click')
-      await flushPromises()
+        const wrapper = mountWizard()
+        await goToStep3(wrapper)
+        await clickFinish(wrapper)
 
-      expect(wrapper.text()).toContain('Settings saved — the restart is taking longer than expected')
-      expect(wrapper.text()).not.toContain('Failed to save settings')
+        expect(mockRequestRestart).toHaveBeenCalledTimes(1)
+        expect(mockWaitForRestart).toHaveBeenCalledWith(expect.objectContaining({
+          expect: 'restart',
+          slowMessage: expect.stringContaining('will reload by itself')
+        }))
+      })
+
+      it('still restarts on a retry when the first save went through but its response was lost', async () => {
+        mockApi.get.mockResolvedValueOnce({
+          data: {
+            location: { latitude: 0, longitude: 0, configured: false },
+            model: { type: 'birdnet_v3' },
+            audio: { sources: [], next_source_id: 0 }
+          }
+        })
+        mockApi.put.mockRejectedValueOnce(new Error('Network Error'))
+
+        const wrapper = mountWizard()
+        await goToStep3(wrapper)
+        await clickFinish(wrapper)
+        expect(mockRequestRestart).not.toHaveBeenCalled()
+
+        mockApi.put.mockResolvedValueOnce({ data: saved(false) })
+        await clickFinish(wrapper)
+
+        expect(mockRequestRestart).toHaveBeenCalledTimes(1)
+      })
+
+      it('still restarts on a retry when the first restart never started', async () => {
+        setupSaveMocks({ putResponse: saved(true) })
+        mockRequestRestart.mockRejectedValueOnce(new Error('Request failed with status code 500'))
+
+        const wrapper = mountWizard()
+        await goToStep3(wrapper)
+        await clickFinish(wrapper)
+        expect(mockWaitForRestart).not.toHaveBeenCalled()
+
+        // The model is already saved, so the second save reports no change.
+        mockApi.put.mockResolvedValueOnce({ data: saved(false) })
+        await clickFinish(wrapper)
+
+        expect(mockRequestRestart).toHaveBeenCalledTimes(2)
+        expect(mockWaitForRestart).toHaveBeenCalledTimes(1)
+        expect(reloadMock).not.toHaveBeenCalled()
+      })
     })
 
     it('shows a restart-trigger notice, not a save error, when requestRestart fails', async () => {

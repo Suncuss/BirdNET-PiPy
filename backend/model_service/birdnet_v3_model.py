@@ -1,4 +1,4 @@
-"""BirdNET V3.1 model implementation (ONNX Runtime)."""
+"""BirdNET+ V3.0 model implementation (ONNX Runtime)."""
 
 import logging
 import threading
@@ -6,27 +6,35 @@ import threading
 import numpy as np
 
 from .base_model import BirdDetectionModel, ChunkPrediction
-from .birdnet_v3_assets import load_validated_birdnet_v3
+from .birdnet_v3_assets import BIRDNET_V3_VERSION, load_validated_birdnet_v3
+from .label_utils import NON_ANIMAL_GROUPS, is_human_label
 
 logger = logging.getLogger(__name__)
 
+# V3.0 scores people far lower than V2.4 does, so the detection cutoff alone
+# would let voices through. Compared with the raw score, whatever the user's
+# sensitivity: in station clips checked by ear, every one with a person reached
+# 0.08 and no bird or background clip reached 0.05.
+HUMAN_SCORE_THRESHOLD = 0.08
+
 
 class BirdNetV3Model(BirdDetectionModel):
-    """BirdNET V3.1 bird detection model (ONNX, 11K species, 32kHz).
+    """BirdNET+ V3.0 bird detection model (ONNX, 11.7K species, 32kHz).
 
     Key differences from V2.4:
-    - 11K species (vs 6K)
+    - 11.7K species (vs 6K)
     - 32kHz sample rate (vs 48kHz)
     - ONNX Runtime inference (vs TFLite)
     - No meta-model for location filtering
     - Output is already probabilities (no sigmoid needed)
 
-    Its human labels ("Homo sapiens" human, "Homo Sapiens" Human vocal) are
-    privacy-filtered like V2.4's, by the shared _post_process.
+    People are privacy-filtered at HUMAN_SCORE_THRESHOLD, below the detection
+    cutoff. The 16 non-animal classes (gun, engine, music, ...) are never
+    reported.
     """
 
     MODEL_NAME = "birdnet"
-    MODEL_VERSION = "3.1"
+    MODEL_VERSION = BIRDNET_V3_VERSION
     SAMPLE_RATE = 32000
     CHUNK_LENGTH_SECONDS = 3.0
 
@@ -48,6 +56,8 @@ class BirdNetV3Model(BirdDetectionModel):
 
         # Data (lazy-loaded)
         self._labels = None
+        self._human_idx = None
+        self._non_animal_idx = None
 
         # Lock for thread-safe inference
         self._inference_lock = threading.Lock()
@@ -81,10 +91,10 @@ class BirdNetV3Model(BirdDetectionModel):
         self._session = loaded.session
         self._input_name = loaded.manifest.input_name
         self._prediction_output_name = loaded.manifest.prediction_name
-        self._labels = [f"{sci}_{common}" for sci, common in loaded.labels]
+        self._set_labels(loaded.labels)
 
         logger.info(
-            "Loaded bundled BirdNET V3.1 model",
+            "Loaded bundled BirdNET V3.0 model",
             extra={
                 "model": self.model_path,
                 "version": loaded.manifest.version,
@@ -93,6 +103,15 @@ class BirdNetV3Model(BirdDetectionModel):
                 "species": len(self._labels),
             },
         )
+
+    def _set_labels(self, labels: list[tuple[str, str, str]]) -> None:
+        """Index (scientific, common, taxon_group) rows in model output order."""
+        self._labels = [f"{sci}_{common}" for sci, common, _group in labels]
+        self._human_idx = np.array(
+            [i for i, label in enumerate(self._labels) if is_human_label(label)], dtype=int)
+        self._non_animal_idx = np.array(
+            [i for i, (_sci, _common, group) in enumerate(labels)
+             if group in NON_ANIMAL_GROUPS], dtype=int)
 
     def predict_chunk(
         self,
@@ -117,19 +136,23 @@ class BirdNetV3Model(BirdDetectionModel):
             )
 
         # Predictions are already probabilities. Selecting by name avoids relying
-        # on the output tuple order, which changed in the V3.1 upstream export.
+        # on the output tuple order, which has changed between upstream exports.
         probs = outputs[0][0].astype(np.float32)
 
-        # V3 model returns NaN for all species on silent audio — treat as zero confidence
+        # Treat NaN scores as zero confidence
         np.nan_to_num(probs, copy=False, nan=0.0)
+
+        human_detected = bool((probs[self._human_idx] >= HUMAN_SCORE_THRESHOLD).any())
 
         # Apply sensitivity scaling: probs^(1/sensitivity)
         if sensitivity <= 0:
             raise ValueError(f"Sensitivity must be positive, got {sensitivity}")
         probs = np.power(np.clip(probs, 1e-7, 1.0), 1.0 / sensitivity)
+        probs[self._non_animal_idx] = 0.0
 
         # Shared post-processing: raw top-3, cutoff and the privacy filter
-        return self._post_process(self._labels, probs, cutoff, chunk_index)
+        return self._post_process(
+            self._labels, probs, cutoff, chunk_index, human_detected=human_detected)
 
     def get_labels(self) -> list[str]:
         if self._labels is None:

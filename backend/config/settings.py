@@ -81,7 +81,10 @@ DEFAULT_SETTINGS = {
         "channel": "release"  # "release" = main branch, "latest" = staging branch
     },
     "model": {
-        "type": "birdnet"  # "birdnet" (v2.4, 6K species) or "birdnet_v3" (v3.1, 11K species)
+        "type": "birdnet",  # "birdnet" (v2.4, 6K species) or "birdnet_v3" (v3.0, 11.7K species)
+        # Geomodel major version species_filter_threshold was saved for. No UI:
+        # a file without it predates V4 (see _migrate_geomodel_threshold).
+        "geomodel_scale": 4
     },
     "display": {
         "use_metric_units": True,
@@ -170,6 +173,31 @@ def _migrate_spectrogram_floor(settings, user_data, *, persist=True):
     saved['min_dbfs'] = current_default
     logger.info("Reset stale spectrogram floor to current default",
                 extra={'min_dbfs': current_default})
+    if persist:
+        _write_user_settings_file(user_data)
+
+
+_GEOMODEL_V3_DEFAULT_THRESHOLD = 0.15
+
+
+def _migrate_geomodel_threshold(settings, user_data, *, persist=True):
+    """Move a saved copy of the old V3 location threshold to the current default.
+
+    Geomodel V4 scores how often a species is met, so the old default would hide
+    many regular birds. Runs once: the geomodel_scale marker is written with it,
+    so 0.15 chosen later is kept. Any other saved value is the user's own.
+    """
+    model, detection = user_data.get('model'), user_data.get('detection')
+    if (not isinstance(model, dict) or not isinstance(detection, dict)
+            or model.get('type') != ModelType.BIRDNET_V3.value or 'geomodel_scale' in model
+            or detection.get('species_filter_threshold') != _GEOMODEL_V3_DEFAULT_THRESHOLD):
+        return
+
+    settings['detection']['species_filter_threshold'] = DEFAULT_GEOMODEL_FILTER_THRESHOLD
+    detection['species_filter_threshold'] = DEFAULT_GEOMODEL_FILTER_THRESHOLD
+    model['geomodel_scale'] = DEFAULT_SETTINGS['model']['geomodel_scale']
+    logger.info("Moved the saved location filter threshold to the new default",
+                extra={'species_filter_threshold': DEFAULT_GEOMODEL_FILTER_THRESHOLD})
     if persist:
         _write_user_settings_file(user_data)
 
@@ -297,6 +325,8 @@ def load_user_settings(*, strict=False, persist_migrations=True):
                 # the audio migration's full write (if any) carries the fix too.
                 _migrate_spectrogram_floor(defaults, user_data, persist=persist_migrations)
 
+                _migrate_geomodel_threshold(defaults, user_data, persist=persist_migrations)
+
                 # Migrate old audio format to sources array
                 _migrate_audio_sources(defaults, persist=persist_migrations)
 
@@ -358,13 +388,14 @@ MODEL_PATH = f'{MODELS_DIR}/v2.4/BirdNET_GLOBAL_6K_V2.4_Model_FP32.tflite'
 META_MODEL_PATH = f'{MODELS_DIR}/v2.4/BirdNET_GLOBAL_6K_V2.4_MData_Model_FP16.tflite'
 LABELS_PATH = f'{MODELS_DIR}/v2.4/labels/BirdNET_GLOBAL_6K_V2.4_Labels_en.txt'
 
-# V3.1 (bundled pruned FP16 ONNX model with FP32 input/output tensors)
-MODEL_V3_PATH = f'{MODELS_DIR}/v3.1/BirdNET+_V3.0-preview3.1_Global_11K_FP16_pruned.onnx'
-LABELS_V3_PATH = f'{MODELS_DIR}/v3.1/BirdNET+_V3.0-preview3.1_Global_11K_Labels.csv'
-MODEL_V3_MANIFEST_PATH = f'{MODELS_DIR}/v3.1/manifest.json'
+# V3.0 (bundled pruned FP16 ONNX model with FP32 input/output tensors)
+MODEL_V3_PATH = f'{MODELS_DIR}/v3.0.1/BirdNET+_V3.0_Global_12K_FP16_pruned.onnx'
+LABELS_V3_PATH = f'{MODELS_DIR}/v3.0.1/BirdNET+_V3.0_Global_12K_Labels.csv'
+MODEL_V3_MANIFEST_PATH = f'{MODELS_DIR}/v3.0.1/manifest.json'
+# Earlier preview, downloaded by old versions; removed at startup
 LEGACY_MODEL_V3_PATH = f'{MODELS_DIR}/v3.0/BirdNET_V3.0_Global_11K_FP32.onnx'
 
-# Geomodel (location-based species filter, used with V3.1)
+# Geomodel (location-based species filter, used with V3.0)
 GEOMODEL_PATH = f'{MODELS_DIR}/geomodel/geomodel_fp16.onnx'
 GEOMODEL_LABELS_PATH = f'{MODELS_DIR}/geomodel/labels.txt'
 GEOMODEL_MANIFEST_PATH = f'{MODELS_DIR}/geomodel/manifest.json'

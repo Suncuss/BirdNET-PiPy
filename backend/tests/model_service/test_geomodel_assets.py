@@ -250,7 +250,7 @@ class TestGeoModelAssetValidation:
             load_validated_geomodel(model_path, labels_path, manifest_path)
 
 
-class TestBundledGeoModelV303:
+class TestBundledGeoModel:
     bundle_dir = (
         Path(__file__).resolve().parents[2]
         / "model_service"
@@ -265,24 +265,19 @@ class TestBundledGeoModelV303:
             self.bundle_dir / "manifest.json",
         )
 
-        assert loaded.manifest.version == "3.0.3"
+        assert loaded.manifest.version == "4.1"
         assert loaded.manifest.output_activation == "sigmoid"
         assert loaded.manifest.output_range == (0.0, 1.0)
-        assert len(loaded.labels) == 12314
+        assert len(loaded.labels) == 17612
         assert loaded.session.get_inputs()[0].type == "tensor(float)"
         assert loaded.session.get_outputs()[0].type == "tensor(float)"
 
-    def test_mapping_coverage_matches_v303_release(self):
-        model_root = self.bundle_dir.parent
+    def test_mapping_coverage_matches_bundled_release(self):
+        from config import settings
+
         acoustic_labels = [
             f"{sci}_{common}"
-            for sci, common in parse_v3_labels(
-                str(
-                    model_root
-                    / "v3.1"
-                    / "BirdNET+_V3.0-preview3.1_Global_11K_Labels.csv"
-                )
-            )
+            for sci, common, _group in parse_v3_labels(settings.LABELS_V3_PATH)
         ]
         geomodel_labels = parse_geomodel_labels(str(self.bundle_dir / "labels.txt"))
         location_filter = GeoModelFilter(
@@ -294,6 +289,6 @@ class TestBundledGeoModelV303:
 
         location_filter._build_label_mapping(geomodel_labels)
 
-        assert len(acoustic_labels) == 11560
-        assert len(location_filter._index_to_birdnet_label) == 10505
-        assert len(location_filter._unmapped_labels) == 1055
+        assert len(acoustic_labels) == 11725
+        assert len(location_filter._index_to_birdnet_label) == 11655
+        assert len(location_filter._unmapped_labels) == 70

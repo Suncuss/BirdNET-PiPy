@@ -16,7 +16,7 @@ class TestModelServiceStatus:
 
         model = MagicMock()
         model.name = "BirdNET V3"
-        model.version = "3.1"
+        model.version = "3.0.1"
         location_filter = NoFilter.degraded(
             code="geomodel_validation_failed",
             message="Location filtering failed to start.",
@@ -33,7 +33,7 @@ class TestModelServiceStatus:
         assert payload["model"] == {
             "type": "birdnet_v3",
             "name": "BirdNET V3",
-            "version": "3.1",
+            "version": "3.0.1",
         }
         assert payload["location_filter"]["code"] == "geomodel_validation_failed"
 
@@ -134,7 +134,7 @@ class TestBuildDetectionResult:
         """New V3 detections retain the exact bundled release version."""
         from model_service.inference_server import build_detection_result
 
-        mock_model.version = "3.1"
+        mock_model.version = "3.0.1"
         result = build_detection_result(
             sample_species,
             sample_params["chunk_index"],
@@ -150,7 +150,7 @@ class TestBuildDetectionResult:
             mock_model,
         )
 
-        assert result["extra"]["model_version"] == "3.1"
+        assert result["extra"]["model_version"] == "3.0.1"
 
     def test_species_parsing(self, mock_model, sample_species, sample_params):
         """Test correct parsing of species label into scientific and common name."""
@@ -382,6 +382,23 @@ class TestSpeciesFilterRules:
             included_species=included_species,
         )
         return [r["scientific_name"] for r in results]
+
+    @pytest.mark.parametrize('saved, detected', [
+        ("Dryobates villosus", "Leuconotopicus villosus"),   # saved under V2.4, now on V3
+        ("Leuconotopicus villosus", "Dryobates villosus"),   # and back
+    ])
+    def test_lists_match_a_species_under_its_other_scientific_name(
+            self, monkeypatch, saved, detected):
+        label = f"{detected}_Hairy Woodpecker"
+        lists = {'allowed_species': [], 'blocked_species': [], 'included_species': []}
+
+        def names(location_allows, **kwargs):
+            return self._detected_names(monkeypatch, **{**lists, **kwargs},
+                                        location_allows=location_allows, candidate_label=label)
+
+        assert names({label}, blocked_species=[saved]) == []
+        assert names({self.ROBIN}, allowed_species=[saved]) == [detected]
+        assert names({self.ROBIN}, included_species=[saved]) == [detected]
 
     def test_included_species_overrides_location_filter(self, monkeypatch):
         """A species the location filter excludes is kept when always-included."""

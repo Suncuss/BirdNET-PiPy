@@ -1,31 +1,31 @@
 {
   "schema_version": 1,
   "name": "BirdNET+ Geomodel",
-  "version": "3.0.3",
+  "version": "4.1",
   "source": {
     "repository": "https://github.com/birdnet-team/geomodel",
-    "release": "https://github.com/birdnet-team/geomodel/releases/tag/v3.0.3",
-    "tag": "v3.0.3",
-    "commit": "62b806d0bf3320a7901dedf63aab19aec98bd9e3"
+    "release": "https://github.com/birdnet-team/geomodel/releases/tag/v4.1",
+    "tag": "v4.1",
+    "commit": "36f409468db783f711c66c8ef910c9b58b75fa24"
   },
   "artifacts": {
     "model": {
       "filename": "geomodel_fp16.onnx",
-      "upstream_filename": "BirdNET+_Geomodel_V3.0.3_Global_12K_FP16.onnx",
-      "size_bytes": 14260107,
-      "sha256": "fecfcdfe90acfe3d033aa6eae58f028656793cfa206efc41b9c7473a2a83caf6"
+      "upstream_filename": "BirdNET+_Geomodel_V4.1_Global_17K_FP16.onnx",
+      "size_bytes": 18997413,
+      "sha256": "2db91beff21801912f0ea89b9818ba01bd7054f626444ccf25129fcd44dbdb3f"
     },
     "labels": {
       "filename": "labels.txt",
-      "upstream_filename": "BirdNET+_Geomodel_V3.0.3_Global_12K_Labels.txt",
-      "size_bytes": 585766,
-      "sha256": "4ae42247aa4ba500de7dcb5448790c6a91168af7952691e8cd948c145c27e429"
+      "upstream_filename": "BirdNET+_Geomodel_V4.1_Global_17K_Labels.txt",
+      "size_bytes": 851671,
+      "sha256": "d29ac5169565bc26c89ec406bc969937622f0e41500ef9a40b959a1ec5e83615"
     },
     "license": {
-      "filename": "MODEL_LICENSE.txt",
-      "upstream_filename": "MODEL_LICENSE.txt",
-      "size_bytes": 1558,
-      "sha256": "39c2f332863797c8e33d2c5dabcd7b4f7955a96869ce6e7506faac7ded75b1d4"
+      "filename": "LICENSE-MODELS.md",
+      "upstream_filename": "LICENSE-MODELS.md",
+      "size_bytes": 11948,
+      "sha256": "c61a126ce3b9005b3ec0a74bd921f31214f0bec564f9067305d59e7c007796ca"
     }
   },
   "contract": {
@@ -41,7 +41,7 @@
     "output": {
       "name": "probabilities",
       "dtype": "tensor(float)",
-      "classes": 12314,
+      "classes": 17612,
       "activation": "sigmoid",
       "range": [
         0.0,
@@ -50,5 +50,5 @@
     }
   },
   "precision": "FP16 weights with FP32 input and output tensors",
-  "label_format": "speciesCode<TAB>scientificName<TAB>commonName"
+  "label_format": "birdnetId<TAB>scientificName<TAB>commonName"
 }

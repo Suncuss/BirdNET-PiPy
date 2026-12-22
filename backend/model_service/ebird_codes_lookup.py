@@ -3,7 +3,8 @@
 Reads ``ebird_codes.json`` (a flat ``{sci_name: ebird_code}`` mapping) into
 memory on first access. Kept separate from ``label_utils`` so the inference
 server doesn't have to load the full multi-language species table just to
-attach an eBird code to each detection.
+attach an eBird code to each detection (it does load it to match a user's
+species lists, when any are set).
 """
 
 import json
