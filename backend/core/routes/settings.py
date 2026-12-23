@@ -35,7 +35,7 @@ from core.settings_store import (
     update_quiet_hours,
 )
 from core.settings_validation import validate_settings, validate_settings_shape
-from core.timezone_lookup import get_timezone_for_location
+from core.timezone_lookup import lookup_timezone_in_child
 from core.utils import normalize_site_url
 
 logger = get_logger(__name__)
@@ -349,7 +349,7 @@ def update_settings():
 
                 if timezone_missing or location_changed:
                     # Compute new timezone when location changed or never had one
-                    timezone = get_timezone_for_location(lat, lon)
+                    timezone = lookup_timezone_in_child(lat, lon)
                     if timezone:
                         new_settings['location']['timezone'] = timezone
                     # If lookup fails, leave timezone unset - user can retry by saving again

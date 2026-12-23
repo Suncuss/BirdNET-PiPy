@@ -1,6 +1,10 @@
 """Tests for offline timezone lookup using tzfpy."""
 
-from unittest.mock import patch
+import subprocess
+import sys
+from unittest.mock import Mock, patch
+
+import pytest
 
 
 class TestOfflineTimezoneLookup:
@@ -89,15 +93,47 @@ class TestBorderGapFallback:
         assert result is not None and result.startswith("Etc/GMT")
 
 
+class TestChildLookup:
+    """Saving a location must not leave tzfpy's map data in the API."""
+
+    def test_resolves_without_loading_tzfpy_here(self):
+        code = (
+            "import sys; from core.timezone_lookup import lookup_timezone_in_child as f; "
+            "print(f(40.7128, -74.0060), f(91.0, 0.0), 'tzfpy' in sys.modules)"
+        )
+        result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
+        assert result.stdout.split() == ['America/New_York', 'None', 'False'], result.stderr
+
+    @pytest.mark.parametrize('failure', [
+        {'side_effect': subprocess.TimeoutExpired('python', 8)},
+        {'side_effect': subprocess.CalledProcessError(-9, 'python')},
+        {'side_effect': OSError('Cannot allocate memory')},
+        {'return_value': Mock(stdout='')},
+    ])
+    def test_falls_back_to_this_process(self, failure):
+        from core.timezone_lookup import lookup_timezone_in_child
+        with patch('core.timezone_lookup.subprocess.run', **failure):
+            assert lookup_timezone_in_child(51.5074, -0.1278) == 'Europe/London'
+
+    def test_child_error_is_not_reported_as_no_match(self):
+        """A null answer would skip the fallback, so an error must exit non-zero."""
+        from core import timezone_lookup
+        code = (
+            "import runpy, sys; sys.modules['tzfpy'] = None; "
+            f"runpy.run_path({timezone_lookup.__file__!r}, run_name='__main__')"
+        )
+        result = subprocess.run([sys.executable, "-c", code], input='[51.5, -0.1]',
+                                capture_output=True, text=True, timeout=60)
+        assert result.returncode != 0
+        assert result.stdout == ''
+
+
 class TestTzfpyLazyImport:
     """The tzfpy import must stay out of the API's startup path."""
 
     def test_importing_api_does_not_import_tzfpy(self):
         """core.api pulls tzfpy only when a location lookup actually runs,
         never at import."""
-        import subprocess
-        import sys
-
         code = (
             "import sys; import core.routes.settings; "
             "sys.exit(1 if 'tzfpy' in sys.modules else 0)"

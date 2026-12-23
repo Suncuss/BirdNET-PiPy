@@ -9,7 +9,7 @@
 - Fixed the V2.4 location filter using the wrong week of the year. It ran up to a few weeks ahead by autumn and stopped following the season in December, letting summer birds through.
 - Fixed the setup wizard getting stuck on "the restart is taking longer than expected" on small Pis. It now restarts only when you pick a different model, and if a restart is slow it keeps waiting and reloads by itself. Restarts from the Settings page now wait the same way.
 - Fixed some species, such as Red-winged Blackbird, showing the stock illustration because their Wikipedia photo was too large to download. The station now uses a smaller version of the photo instead.
-- Improved memory use on small Pis: the V2.4 model now runs on one thread, which makes each analysis slightly slower, and the web server runs a single worker process.
+- Improved memory use on small Pis: the V2.4 model now runs on one thread, which makes each analysis slightly slower, and the web server runs a single worker process. Saving a location also no longer leaves its timezone map data in memory.
 - Changed the live audio stream to run only while someone is listening, which saves CPU on small Pis and a constant extra connection to network cameras. The first play now takes several seconds longer to start.
 
 ## [0.8.14] - 2026-12-20
