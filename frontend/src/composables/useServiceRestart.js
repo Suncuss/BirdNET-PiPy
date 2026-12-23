@@ -6,6 +6,10 @@ import { useLogger } from './useLogger'
 
 const STAGE_POLL_INTERVAL_MS = 5000
 
+// Even a slow restart is over by now (a Pi Zero 2W took 5 minutes); past this
+// it most likely never began, e.g. nothing on the host acted on the request.
+const SLOW_RESTART_LIMIT_MS = 15 * 60 * 1000
+
 // True while any waitForRestart() is pending, across instances. The
 // boot-time update overlay (useUpdateOverlay) checks this so the tab that
 // initiated a restart/update — whose banner already owns the UX — never
@@ -62,7 +66,9 @@ export async function requestRestart() {
     const bootId = response?.data?.boot_id
     return bootId ? { bootId } : null
   } catch (error) {
-    if (!isLikelyRestartInProgressError(error)) {
+    // An error body is our backend refusing (HA Supervisor said no), not a
+    // proxy answering for a server that is already going down.
+    if (error?.response?.data?.error || !isLikelyRestartInProgressError(error)) {
       throw error
     }
     console.warn('Restart request connection dropped; waiting for reconnection anyway', error)
@@ -187,9 +193,9 @@ export function useServiceRestart() {
    *   punctuation: this appends '...'. Unlike timeoutMessage/failureMessage,
    *   which are used verbatim
    * @param {string} options.timeoutMessage - restartError text shown when the wait times out
-   * @param {string|null} options.slowMessage - When set, maxWaitSeconds is not
-   *   a deadline: the banner switches to this text (used verbatim) and the
-   *   wait carries on until the server is back, so it never times out
+   * @param {string|null} options.slowMessage - When set, the banner switches
+   *   to this text (used verbatim) at maxWaitSeconds and the wait carries on,
+   *   timing out only after SLOW_RESTART_LIMIT_MS
    * @param {string} options.failureMessage - restartError text shown when the update failed
    * @param {string|null} options.progressUrl - Same-origin URL of the host's
    *   update-stage file (native updates pass '/update-progress', served
@@ -199,8 +205,8 @@ export function useServiceRestart() {
    *   endpoint absent (HA, older stack), server down, malformed body — is
    *   silently ignored and the last message stays.
    * @returns {Promise<boolean>} - Resolves true when service is back, false
-   *   when reset() cancelled the wait; rejects on timeout (RESTART_TIMEOUT,
-   *   unless slowMessage is set) or a detected failed update (UPDATE_FAILED)
+   *   when reset() cancelled the wait; rejects on timeout (RESTART_TIMEOUT)
+   *   or a detected failed update (UPDATE_FAILED)
    */
   const waitForRestart = async (options = {}) => {
     // Only one wait can be active per instance: starting a new one cancels
@@ -294,10 +300,11 @@ export function useServiceRestart() {
       }
 
       const checkConnection = async () => {
-        const pastLimit = Date.now() - startTime >= maxWaitSeconds * 1000
+        const elapsedMs = Date.now() - startTime
+        const pastLimit = elapsedMs >= maxWaitSeconds * 1000
 
         if (pastLimit) {
-          if (!slowMessage) {
+          if (!slowMessage || elapsedMs >= SLOW_RESTART_LIMIT_MS) {
             logger.warn('Service restart taking longer than expected')
             settleWithError('RESTART_TIMEOUT', timeoutMessage)
             return
@@ -341,8 +348,8 @@ export function useServiceRestart() {
           const advanced = identityAdvanced(expectation, baseline, payload)
 
           // Without an identity, a restart that finished before the first
-          // probe looks like one that never began. A slowMessage wait has no
-          // deadline to end that, so at the limit it takes the server as is.
+          // probe looks like one that never began. Rather than sit out a
+          // slowMessage wait, take the server as is at the limit.
           const reconnected = identityMode ? advanced : sawOutage || pastLimit
           if (!reconnected) {
             // Reachable, but still the old instance (or no outage observed

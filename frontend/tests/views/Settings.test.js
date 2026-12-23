@@ -1161,7 +1161,21 @@ describe('Settings', () => {
 
       expect(mockRequestRestart).toHaveBeenCalled()
       expect(mockWaitForRestart).toHaveBeenCalledWith(
-        expect.objectContaining({ expect: 'restart' })
+        expect.objectContaining({
+          expect: 'restart',
+          slowMessage: expect.stringMatching(/^Settings saved\..*will reload by itself/)
+        })
+      )
+    })
+
+    it('a manual restart keeps waiting when it is slow', async () => {
+      const wrapper = mountSettings()
+      await flushPromises()
+
+      await wrapper.vm.manualRestart()
+
+      expect(mockWaitForRestart).toHaveBeenCalledWith(
+        expect.objectContaining({ slowMessage: expect.stringContaining('will reload by itself') })
       )
     })
 

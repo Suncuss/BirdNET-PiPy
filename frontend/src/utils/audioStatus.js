@@ -8,7 +8,7 @@ export const isSourceEnabled = (source) => source?.enabled !== false
 
 const SOURCE_LABELS = {
   active: 'Active', disabled: 'Disabled', pending: 'Applying changes…',
-  connecting: 'Connecting…', paused: 'Paused', failed: 'Failed', unknown: 'Status unavailable'
+  connecting: 'Connecting…', paused: 'Paused', failed: 'Failed', idle: 'Starts when played', unknown: 'Status unavailable'
 }
 
 const knownState = (state) => Object.prototype.hasOwnProperty.call(SOURCE_LABELS, state) ? state : 'unknown'
@@ -59,7 +59,7 @@ export function summarizeAudioStatus(sources, status, formatTime) {
 
   const enabled = rows.filter(row => isSourceEnabled(row.source))
   if (!rows.every(row => isSourceEnabled(row.source)
-    ? ['active', 'paused'].includes(row.recording) && row.streaming === 'active'
+    ? ['active', 'paused'].includes(row.recording) && ['active', 'idle'].includes(row.streaming)
     : row.recording === 'disabled' && row.streaming === 'disabled')) return unavailable
 
   if (!enabled.length) return { state: 'disabled', label: 'Audio Paused — sources disabled' }

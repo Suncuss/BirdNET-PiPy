@@ -23,16 +23,7 @@ the station safe if the drive goes missing.
   Assistant add-on stores its data where Home Assistant puts it.
 - **Version:** update the station first, so the service knows how to watch the
   drive.
-- **Drive:** a USB SSD is the best choice. A USB flash stick works but is slow,
-  and moving the data can take hours.
-- **Power:** an SSD powered from the Pi's USB port needs a good power supply
-  (the official one for your Pi) or a powered USB hub. Too little power makes the
-  drive disconnect.
-- **Format:** the drive must be formatted as **ext4**. exFAT, NTFS and FAT
-  drives, which is how most drives are sold, cannot hold the database or the
-  recordings, so the script formats the drive and **erases everything on it**.
-  Copy off anything you want to keep first. An ext4 drive can't be read on
-  Windows or macOS without extra software.
+- **Format:** the drive must be formatted as **ext4**.
 - **Space:** the drive needs more free space than your `data/` folder uses. Check
   with `du -sh ~/BirdNET-PiPy/data`.
 - **Access:** you run the script over SSH, or in a terminal on the Pi.

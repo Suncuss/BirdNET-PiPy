@@ -126,7 +126,7 @@
 </template>
 
 <script>
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onBeforeUnmount, onMounted, onUnmounted } from 'vue'
 import { io } from 'socket.io-client'
 import BirdDetectionList from './BirdDetectionList.vue'
 import Spinner from '@/components/Spinner.vue'
@@ -363,13 +363,23 @@ export default {
       audioElement.value.load()
     }
 
+    // A paused element keeps its connection, and the station keeps encoding for
+    // it. Dropping the src closes it; armElement() sets it again.
+    const releaseElement = () => {
+      audioElement.value.pause()
+      audioElement.value.removeAttribute('src')
+      audioElement.value.load()
+    }
+
     // silent=true suppresses the hard error banner so background reconnect
     // attempts don't flash "stream not available" on every try — scheduleReconnect
     // owns the user-facing "reconnecting (N/6)" / give-up messaging instead.
     const startAudio = async (silent = false) => {
       try {
         isLoading.value = true
-        statusMessage.value = 'Initializing audio...'
+        // The station encodes a stream only while someone listens, so the first
+        // play can take several seconds.
+        statusMessage.value = 'Starting stream...'
 
         if (useDecodedStream.value) {
           // Safari: build the graph (no MediaElementSource) and let the decoder
@@ -392,6 +402,8 @@ export default {
         statusMessage.value = 'Icecast stream connected'
         return true
       } catch (error) {
+        // Left the page while the stream was starting; probing would restart it.
+        if (!userWantsPlay) return false
         console.error(`[LiveFeed] Playback failed: ${error.name}: ${error.message}`)
         // Check if it might be an auth error (nginx returns 401 for unauthenticated requests)
         if (error.name === 'NotAllowedError' || error.message?.includes('401')) {
@@ -417,7 +429,7 @@ export default {
       userWantsPlay = false
       cancelReconnect()
       try {
-        await audioElement.value.pause()
+        releaseElement()
         statusMessage.value = 'Audio stopped'
       } catch (error) {
         console.error(`[LiveFeed] Stop failed: ${error.message}`)
@@ -763,6 +775,8 @@ export default {
       
       initWebSocket()
     })
+
+    onBeforeUnmount(releaseElement)
 
     onUnmounted(() => {
       streamConfigStopped = true

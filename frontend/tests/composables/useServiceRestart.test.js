@@ -158,6 +158,15 @@ describe('useServiceRestart', () => {
       expect(await requestRestart()).toBeNull()
     })
 
+    it('rethrows a 502 carrying the backend\'s own refusal', async () => {
+      // HA Supervisor rejected the restart: nothing is going to happen
+      const refusal = Object.assign(new Error('Request failed with status code 502'), {
+        response: { status: 502, data: { error: 'Failed to restart Home Assistant add-on' } }
+      })
+      mockApi.post.mockRejectedValueOnce(refusal)
+      await expect(requestRestart()).rejects.toBe(refusal)
+    })
+
     it('rethrows errors that do not look like a restart in progress', async () => {
       mockApi.post.mockRejectedValueOnce(new Error('403 forbidden'))
       await expect(requestRestart()).rejects.toThrow('403 forbidden')
@@ -1135,6 +1144,26 @@ describe('useServiceRestart', () => {
     await expect(promise).resolves.toBe(true)
     await vi.advanceTimersByTimeAsync(1000)
     expect(window.location.reload).toHaveBeenCalled()
+  })
+
+  it('gives up on a restart that never begins, even with slowMessage', async () => {
+    mockApi.get.mockResolvedValue(OLD_SERVER)
+
+    const { isRestarting, restartError, waitForRestart } = useServiceRestart()
+
+    const outcome = waitForRestart({
+      baseline: BASELINE,
+      slowMessage: 'Still going, hang on.',
+      timeoutMessage: 'Never restarted'
+    }).catch(error => error)
+
+    await vi.advanceTimersByTimeAsync(14 * 60 * 1000)
+    expect(isRestarting.value).toBe(true)
+
+    await vi.advanceTimersByTimeAsync(61 * 1000)
+    expect((await outcome).message).toBe('RESTART_TIMEOUT')
+    expect(restartError.value).toBe('Never restarted')
+    expect(isRestarting.value).toBe(false)
   })
 
   it('resets state correctly', () => {

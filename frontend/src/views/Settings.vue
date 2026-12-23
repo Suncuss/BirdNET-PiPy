@@ -2456,6 +2456,8 @@ export default {
       }
     }
 
+    const SLOW_RESTART_MESSAGE = 'The restart is taking longer than usual, which is normal on a small Pi. This page will reload by itself when the station is ready.'
+
     // Trigger backend restart + wait flow when required by changed settings.
     const triggerRestartIfRequired = async (result, message = 'Settings saved — restarting services to apply') => {
       const needsFullRestart = result?.changes?.full_restart_required === true
@@ -2482,7 +2484,8 @@ export default {
           expect: 'restart',
           baseline: baseline || triggerBaseline,
           autoReload: true,
-          message
+          message,
+          slowMessage: `Settings saved. ${SLOW_RESTART_MESSAGE}`
         })
       } catch (error) {
         console.error('Error triggering restart after settings save:', error)
@@ -2530,7 +2533,8 @@ export default {
           expect: 'restart',
           baseline: baseline || triggerBaseline,
           autoReload: true,
-          message: 'Restarting services'
+          message: 'Restarting services',
+          slowMessage: SLOW_RESTART_MESSAGE
         })
       } catch (error) {
         serviceRestart.isRestarting.value = false

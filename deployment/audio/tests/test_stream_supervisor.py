@@ -1,6 +1,7 @@
 """Run with: python3 -m unittest discover -s deployment/audio/tests -v"""
 import copy
 import importlib.util
+import io
 import os
 import subprocess
 import sys
@@ -137,6 +138,53 @@ class SupervisorTests(unittest.TestCase):
         finally:
             process.stdout.close()
             os.close(writer)
+
+    def test_sources_run_only_while_requested_or_played(self):
+        listened = set()
+        both = {sid: camera(sid) for sid in ('source_0', 'source_1')}
+        with tempfile.TemporaryDirectory() as directory:
+            flag = Path(directory) / 'stream-source_1'
+            demand = stream.Demand(Path(directory), lambda: listened)
+            self.assertEqual(demand.select(both, 0), {})
+            flag.touch()
+            self.assertEqual(set(demand.select(both, 1)), {'source_1'})
+            self.assertFalse(flag.exists())
+            # Playing: stays up long past the request, then lingers
+            listened = {'source_1'}
+            self.assertEqual(set(demand.select(both, 100)), {'source_1'})
+            listened = set()
+            self.assertEqual(set(demand.select(both, 129)), {'source_1'})
+            self.assertEqual(demand.select(both, 130), {})
+            # A disabled source stops at once
+            flag.touch()
+            demand.select(both, 200)
+            self.assertEqual(demand.select({'source_0': both['source_0']}, 201), {})
+
+    def test_unanswered_listener_count_keeps_streams_running(self):
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / 'stream-source_0').touch()
+            demand = stream.Demand(Path(directory), lambda: None)
+            enabled = {'source_0': camera('source_0')}
+            for now in (0, 100, 200):
+                self.assertEqual(demand.select(enabled, now), enabled)
+
+    def test_listened_sources_reads_icecast_mounts(self):
+        def answer(status, body=b''):
+            connection = Mock()
+            connection.__enter__ = Mock(return_value=connection)
+            connection.__exit__ = Mock(return_value=False)
+            connection.makefile.return_value = io.BytesIO(b'HTTP/1.0 ' + status + b'\r\n\r\n' + body)
+            return patch.object(stream.socket, 'create_connection', return_value=connection)
+        mounts = (b'<icestats><source mount="/source_0.mp3"><listeners>0</listeners></source>'
+                  b'<source mount="/source_1.mp3"><fallback/><listeners>2</listeners></source></icestats>')
+        with answer(b'200 OK', mounts):
+            self.assertEqual(stream.listened_sources('secret'), {'source_1'})
+        with answer(b'200 OK', b'<icestats></icestats>'):
+            self.assertEqual(stream.listened_sources('secret'), set())
+        with answer(b'401 Authentication Required'):
+            self.assertIsNone(stream.listened_sources('wrong'))
+        with patch.object(stream.socket, 'create_connection', side_effect=ConnectionRefusedError):
+            self.assertIsNone(stream.listened_sources('secret'))
 
 
 if __name__ == '__main__':

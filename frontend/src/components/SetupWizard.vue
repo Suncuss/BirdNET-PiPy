@@ -449,7 +449,7 @@
 
 <script>
 import { ref, computed } from 'vue'
-import { captureRestartBaseline, requestRestart, useServiceRestart } from '@/composables/useServiceRestart'
+import { captureRestartBaseline, isRestartTimeoutError, requestRestart, useServiceRestart } from '@/composables/useServiceRestart'
 import { useSettings } from '@/composables/useSettings'
 import { limitDecimals, sanitizeLabel } from '@/utils/inputHelpers'
 import { FILTER_DEFAULTS, MODEL_TYPES, modelTypeOptions } from '@/utils/modelDefaults'
@@ -757,7 +757,9 @@ export default {
       } catch (error) {
         saving.value = false
         console.error('Setup save error:', error)
-        errorMessage.value = 'Failed to save settings. Please try again.'
+        errorMessage.value = isRestartTimeoutError(error)
+          ? 'Settings saved, but the restart did not complete. Click Finish to try again, or restart the Pi.'
+          : 'Failed to save settings. Please try again.'
       }
     }
 

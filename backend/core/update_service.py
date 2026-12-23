@@ -101,6 +101,11 @@ def _flag_path(flag_name):
     return os.path.join(BASE_DIR, 'data', 'flags', flag_name)
 
 
+def flag_exists(flag_name):
+    """Whether a flag written earlier has yet to be picked up."""
+    return os.path.exists(_flag_path(flag_name))
+
+
 def _remove_flag(flag_name):
     """Best-effort removal of a flag file.
 

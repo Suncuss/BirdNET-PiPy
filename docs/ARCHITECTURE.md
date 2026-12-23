@@ -131,12 +131,20 @@ defaults. A settings read never persists a migration.
 
 The main loop owns recorders by source ID. The streaming container runs the
 standard-library Python `stream_supervisor.py`, which owns one FFmpeg publisher
-per source. Both compare the connection configuration and retain unchanged
+per source that has listeners. Both compare the connection configuration and retain unchanged
 processes. A replacement starts only after the previous process stops. Failed
 stream connections retry independently with bounded backoff. The supervisor
 reads only `user_settings.json`; tightened access settings evict anonymous
 WebSocket listeners at the API, while an established Icecast listener keeps its
 current connection and is re-checked by nginx on its next one.
+
+Streams start on demand. nginx checks each listener with `/api/auth/verify`; for
+an enabled source the API writes `data/flags/stream-<source_id>` and holds the
+check until the supervisor has cleared the flag and reports the stream up (30
+seconds at most). The supervisor starts the publisher, asks Icecast every second
+who is listening, and stops it 30 seconds after the last listener. A stream
+nobody plays reports `idle`. Players that connect to Icecast's port directly,
+bypassing nginx, do not start a stream.
 
 A save acknowledges persistence. The settings status snapshot separately compares the
 saved model/source configuration with recorder heartbeats, model service status,

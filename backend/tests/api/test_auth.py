@@ -1098,9 +1098,20 @@ class TestFeatureAccess:
     def test_auth_verify_blocks_stream_when_private(self, feature_client):
         """auth/verify returns 401 for /stream/ URIs when live_feed is private."""
         client, _ = feature_client
-        response = client.get('/api/auth/verify',
-                             headers={'X-Original-URI': '/stream/stream.mp3'})
+        with patch('core.routes.auth.start_requested_stream') as start:
+            response = client.get('/api/auth/verify',
+                                  headers={'X-Original-URI': '/stream/source_0.mp3'})
         assert response.status_code == 401
+        start.assert_not_called()
+
+    def test_auth_verify_starts_the_stream_for_an_allowed_listener(self, feature_client):
+        client, settings_file = feature_client
+        self._set_access(settings_file, live_feed_public=True)
+        with patch('core.routes.auth.start_requested_stream') as start:
+            response = client.get('/api/auth/verify',
+                                  headers={'X-Original-URI': '/stream/source_0.mp3'})
+        assert response.status_code == 200
+        start.assert_called_once_with('/stream/source_0.mp3')
 
     def test_export_always_requires_auth(self, feature_client):
         """Export still requires auth even when table is public."""

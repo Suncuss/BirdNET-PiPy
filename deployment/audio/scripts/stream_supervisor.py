@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Own one FFmpeg publisher per source; reconcile settings without restarting Icecast.
+"""Own one FFmpeg publisher per source someone is playing; reconcile settings
+without restarting Icecast.
 
 Standard library only. Status contains hashes and source IDs, never connection
 URLs or credentials. Raw FFmpeg stderr is suppressed because it can echo URLs.
 """
+import base64
 import hashlib
 import json
 import logging
@@ -11,6 +13,7 @@ import os
 import re
 import select
 import signal
+import socket
 import subprocess
 import tempfile
 import time
@@ -20,6 +23,10 @@ from urllib.parse import quote
 
 DATA_DIR = Path(os.environ.get('BIRDNET_DATA_DIR', '/app/data'))
 logger = logging.getLogger('stream-supervisor')
+
+# Keep encoding this long after the last listener or request, so a reload or a
+# short dropout doesn't have to reconnect the source.
+IDLE_SECONDS = 30
 
 
 def source_revision(source):
@@ -160,6 +167,57 @@ class Publisher:
         self.process.stdout.close()
 
 
+def listened_sources(password):
+    """IDs of the sources being played, or None when Icecast can't say.
+
+    A plain socket: urllib or http.client would cost this process megabytes.
+    """
+    credentials = base64.b64encode(f'admin:{password}'.encode()).decode()
+    try:
+        with socket.create_connection(('localhost', 8888), timeout=2) as connection:
+            connection.sendall(f'GET /admin/listmounts HTTP/1.0\r\nAuthorization: Basic {credentials}\r\n\r\n'.encode())
+            with connection.makefile('rb') as stream:
+                reply = stream.read()
+    except OSError:
+        return None
+    if b' 200 ' not in reply.split(b'\r\n', 1)[0]:
+        return None
+    mounts = re.findall(rb'<source mount="/(source_[0-9]+)\.mp3">.*?<listeners>([0-9]+)</listeners>', reply, re.S)
+    return {sid.decode() for sid, count in mounts if int(count)}
+
+
+class Demand:
+    """Which sources to encode: requested by the API, or played, recently."""
+
+    def __init__(self, flag_dir, listened):
+        self.flag_dir = flag_dir
+        self.listened = listened
+        self.wanted_at = {}
+
+    def _take_request(self, sid):
+        try:
+            # Written by the API's core/stream_demand.py
+            (self.flag_dir / f'stream-{sid}').unlink()
+        except FileNotFoundError:
+            return False
+        except OSError:
+            pass  # Can't be cleared, so it stays requested: encode all the time
+        return True
+
+    def select(self, sources, now):
+        if self.wanted_at:
+            listened = self.listened()
+            for sid in self.wanted_at:
+                if listened is None or sid in listened:
+                    self.wanted_at[sid] = now
+        for sid in sources:
+            if self._take_request(sid):
+                self.wanted_at[sid] = now
+        self.wanted_at = {sid: at for sid, at in self.wanted_at.items()
+                          if sid in sources and now - at < IDLE_SECONDS}
+        return {sid: sources[sid] for sid in self.wanted_at}
+
+
 class Supervisor:
     def __init__(self, factory):
         self.factory = factory
@@ -177,7 +235,7 @@ class Supervisor:
                     continue
                 del self.publishers[sid]
                 self.retry_at.pop(sid, None)
-                logger.info('Reconnecting/stopping %s after settings change', sid)
+                logger.info('Stopped %s (%s)', sid, 'settings changed' if sid in desired else 'not in use')
         status = {}
         for sid, source in desired.items():
             publisher = self.publishers.get(sid)
@@ -227,7 +285,8 @@ def main():
     signal.signal(signal.SIGINT, stop)
     supervisor = Supervisor(lambda source: Publisher(source, os.environ['ICECAST_PASSWORD'],
                                                      os.environ.get('STREAM_BITRATE', '320k')))
-    desired = {}
+    demand = Demand(DATA_DIR / 'flags', lambda: listened_sources(os.environ['ICECAST_PASSWORD']))
+    enabled = {}
     settings_seen = False
     settings_path = DATA_DIR / 'config/user_settings.json'
     try:
@@ -235,11 +294,14 @@ def main():
             error = None
             try:
                 # An unreadable or invalid file keeps the last valid configuration.
-                desired = enabled_sources(read_json(settings_path, missing={} if not settings_seen else None))
+                enabled = enabled_sources(read_json(settings_path, missing={} if not settings_seen else None))
                 settings_seen |= settings_path.exists()
             except (OSError, ValueError, TypeError, AttributeError):
                 error = 'Unable to load streaming settings; using the last valid configuration'
-            sources = supervisor.reconcile(desired, time.monotonic())
+            now = time.monotonic()
+            sources = supervisor.reconcile(demand.select(enabled, now), now)
+            for sid, source in enabled.items():
+                sources.setdefault(sid, {'config_revision': source_revision(source), 'state': 'idle'})
             write_status(DATA_DIR / 'streaming_status.json', {
                 'updated_at': time.time(), 'sources': sources, 'error': error})
             time.sleep(1)

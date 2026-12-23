@@ -29,6 +29,7 @@ const mockRestartState = vi.hoisted(() => ({
 vi.mock('@/composables/useServiceRestart', () => ({
   requestRestart: mockRequestRestart,
   captureRestartBaseline: mockCaptureBaseline,
+  isRestartTimeoutError: (error) => error?.message === 'RESTART_TIMEOUT',
   useServiceRestart: () => ({
     ...mockRestartState,
     waitForRestart: mockWaitForRestart,
@@ -452,6 +453,23 @@ describe('SetupWizard', () => {
         await clickFinish(wrapper)
 
         expect(mockRequestRestart).toHaveBeenCalledTimes(1)
+      })
+
+      it('offers a retry when the restart never completes', async () => {
+        setupSaveMocks({ putResponse: saved(true) })
+        mockWaitForRestart.mockRejectedValueOnce(new Error('RESTART_TIMEOUT'))
+
+        const wrapper = mountWizard()
+        await goToStep3(wrapper)
+        await clickFinish(wrapper)
+
+        expect(wrapper.text()).toContain('Settings saved, but the restart did not complete')
+        expect(wrapper.text()).not.toContain('Failed to save settings')
+
+        // The model is already saved, so the second save reports no change.
+        mockApi.put.mockResolvedValueOnce({ data: saved(false) })
+        await clickFinish(wrapper)
+        expect(mockRequestRestart).toHaveBeenCalledTimes(2)
       })
 
       it('still restarts on a retry when the first restart never started', async () => {

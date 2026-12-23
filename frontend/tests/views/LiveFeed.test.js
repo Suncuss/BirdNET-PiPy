@@ -175,6 +175,20 @@ describe('LiveFeed', () => {
     expect(wrapper.vm.isPlaying).toBe(false)
   })
 
+  it('drops the stream connection on stop, and connects again on the next start', async () => {
+    // The station keeps encoding for as long as a listener is connected
+    const wrapper = mountLiveFeed()
+    await flushPromises()
+    const audio = wrapper.find('audio').element
+
+    await wrapper.vm.toggleAudio()
+    expect(audio.getAttribute('src')).toBe('stream/source_0.mp3')
+    await wrapper.vm.toggleAudio()
+    expect(audio.hasAttribute('src')).toBe(false)
+    await wrapper.vm.toggleAudio()
+    expect(audio.getAttribute('src')).toBe('stream/source_0.mp3')
+  })
+
   it('registers WebSocket listeners', async () => {
     mountLiveFeed()
     await flushPromises()

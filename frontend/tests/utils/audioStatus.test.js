@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { sourceAudioStatus, sourceIsChanging, summarizeAudioStatus } from '@/utils/audioStatus'
+import { sourceAudioStatus, sourceIsChanging, sourceStatusLabel, summarizeAudioStatus } from '@/utils/audioStatus'
 import { clock24 } from '../helpers/clock'
 
 const mic = { id: 'source_0', label: 'Microphone', enabled: true }
@@ -13,6 +13,14 @@ describe('audio status summary', () => {
   it('confirms healthy audio with enabled and disabled sources', () => {
     expect(summary([mic, { ...camera, enabled: false }], snapshot({ source_0: active, source_1: disabled })))
       .toEqual({ state: 'healthy', label: 'Audio Healthy' })
+  })
+
+  it('counts a stream nobody is playing as healthy', () => {
+    const idle = { recording: 'active', streaming: 'idle' }
+    expect(summary([mic], snapshot({ source_0: idle })).state).toBe('healthy')
+    expect(sourceIsChanging(idle)).toBe(false)
+    expect(sourceStatusLabel(sourceAudioStatus({ sources: { source_0: idle } }, 'source_0').streaming))
+      .toBe('Starts when played')
   })
 
   it('treats legacy sources without an enabled flag as enabled', () => {

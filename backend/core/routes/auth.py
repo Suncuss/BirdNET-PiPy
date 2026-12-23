@@ -32,6 +32,7 @@ from core.settings_store import (
     save_user_settings,
     serialize_settings_write,
 )
+from core.stream_demand import start_requested_stream
 
 logger = get_logger(__name__)
 
@@ -153,13 +154,16 @@ def auth_setup():
 
 @api.route('/api/auth/verify', methods=['GET'])
 def auth_verify():
-    """Internal endpoint for nginx auth_request. Returns 200 or 401."""
-    if is_authenticated():
-        return '', 200
+    """Internal endpoint for nginx auth_request. Returns 200 or 401.
+
+    An allowed listener's stream is started first, so this can take seconds.
+    """
     original_uri = request.headers.get('X-Original-URI', '')
-    if original_uri.startswith('/stream/') and is_feature_public('live_feed'):
-        return '', 200
-    return '', 401
+    if not is_authenticated() and not (
+            original_uri.startswith('/stream/') and is_feature_public('live_feed')):
+        return '', 401
+    start_requested_stream(original_uri)
+    return '', 200
 
 
 @api.route('/api/auth/toggle', methods=['POST'])
