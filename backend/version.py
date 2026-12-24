@@ -2,8 +2,8 @@
 BirdNET-PiPy Version Information
 """
 
-__version__ = "0.8.14"
-__version_info__ = (0, 8, 14)
+__version__ = "0.8.15"
+__version_info__ = (0, 8, 15)
 
 # Display name for user-facing contexts
 DISPLAY_NAME = "BirdNET-PiPy"

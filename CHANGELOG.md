@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.8.15] - 2026-12-24
+
 - Changed the V3 model option from the developer preview to the final BirdNET+ V3.0 release, with 11.7K species and more translated species names. This update is a larger download than usual. In our tests it was less sure of Eastern Phoebe than the preview; V2.4 remains the default.
 - Changed the location filter used with V3 to BirdNET+ Geomodel V4.1, which is stricter about species that are rare in your area or out of season. Its default threshold is now 0.1, and stations still on the old default of 0.15 are moved to it.
 - Fixed V3 rarely recognizing human voices, so the privacy filter let through clips it should have discarded.
